@@ -1,8 +1,20 @@
 {
-  "name": "vite_react_shadcn_ts",
+  "name": "msp-fte-professional",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
+  "description": "Sistema profissional para precificação de recursos em projetos de tecnologia",
+  "keywords": ["msp", "fte", "precificação", "recursos", "tecnologia", "cálculo", "custos"],
+  "author": "MSP-FTE Professional Team",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/car2019sjc/MSP-FTE-Price.git"
+  },
+  "homepage": "https://github.com/car2019sjc/MSP-FTE-Price#readme",
+  "bugs": {
+    "url": "https://github.com/car2019sjc/MSP-FTE-Price/issues"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
