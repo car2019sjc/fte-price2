@@ -21,6 +21,7 @@ interface NavigationProps {
   onRestoreEmpresa?: () => void;
   onBackupGlobal?: () => void;
   onRestoreGlobal?: () => void;
+  onResetarDados?: () => void;
   planilhas?: Record<string, PlanilhaInterna>;
   variaveisGlobais?: VariaveisGlobais;
 }
@@ -35,6 +36,7 @@ export const Navigation: React.FC<NavigationProps> = ({
   onRestoreEmpresa,
   onBackupGlobal,
   onRestoreGlobal,
+  onResetarDados,
   planilhas,
   variaveisGlobais
 }) => {
@@ -138,6 +140,15 @@ export const Navigation: React.FC<NavigationProps> = ({
                 onClick={() => onRestoreGlobal()}
               >
                 Upload Global
+              </button>
+            )}
+            {onResetarDados && (
+              <button
+                className="px-3 py-1.5 text-sm rounded-md bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100"
+                title="Resetar para dados iniciais (restaurar dados de demonstração)"
+                onClick={() => onResetarDados()}
+              >
+                🔄 Resetar
               </button>
             )}
             <button

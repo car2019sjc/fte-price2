@@ -53,6 +53,14 @@ export const MSPApp: React.FC = () => {
   useEffect(() => {
     const idValido = appState.empresas.some(e => e.id === appState.empresaAtualId);
     const ehCodigoAcao = appState.empresaAtualId?.startsWith('::');
+    
+    // Se não há empresas, resetar para estado inicial
+    if (appState.empresas.length === 0) {
+      console.log('🔄 MSP-FTE App: Nenhuma empresa encontrada, resetando para estado inicial...');
+      setAppState(getInitialState());
+      return;
+    }
+    
     if ((!idValido || ehCodigoAcao) && appState.empresas.length > 0) {
       setAppState(prev => ({
         ...prev,
@@ -190,6 +198,32 @@ export const MSPApp: React.FC = () => {
     toast({
       title: "🔄 Recálculo executado",
       description: "Todos os cálculos foram atualizados com sucesso!",
+    });
+  }, [toast]);
+
+  // === FUNÇÃO DE RESET PARA DADOS INICIAIS ===
+  const handleResetarDados = useCallback(() => {
+    const confirmar = window.confirm(
+      '⚠️ ATENÇÃO: Esta ação irá resetar TODOS os dados para o estado inicial.\n\n' +
+      'Você perderá:\n' +
+      '• Todas as empresas criadas\n' +
+      '• Todas as planilhas personalizadas\n' +
+      '• Todos os perfis configurados\n' +
+      '• Todas as configurações\n\n' +
+      'Deseja continuar?'
+    );
+    
+    if (!confirmar) return;
+
+    console.log('🔄 MSP-FTE App: Resetando para dados iniciais...');
+    
+    const estadoInicial = getInitialState();
+    setAppState(estadoInicial);
+    saveToStorage(estadoInicial);
+
+    toast({
+      title: "🔄 Dados resetados",
+      description: "Sistema restaurado para o estado inicial com dados de demonstração.",
     });
   }, [toast]);
 
@@ -734,6 +768,7 @@ export const MSPApp: React.FC = () => {
           };
           input.click();
         }}
+        onResetarDados={handleResetarDados}
         planilhas={empresaAtual?.planilhasInternas}
         variaveisGlobais={appState.variaveisGlobais}
       />
