@@ -14,7 +14,8 @@ import {
 } from '../types';
 import { 
   getInitialState, 
-  saveToStorage 
+  saveToStorage,
+  resetToInitialState 
 } from '../data/initialData';
 import { calcularCustoPerfil } from '../utils/calculations';
 import { Navigation, TabType } from './Navigation';
@@ -79,6 +80,18 @@ export const MSPApp: React.FC = () => {
       }));
     }
   }, [appState.empresaAtualId, appState.empresas]);
+
+  // Verificação adicional: se empresaAtual ainda é null após normalização, forçar reset
+  useEffect(() => {
+    if (!empresaAtual && appState.empresas.length > 0) {
+      console.log('🔄 MSP-FTE App: Empresa atual ainda não encontrada após normalização, forçando reset...');
+      setAppState(prev => ({
+        ...prev,
+        empresaAtualId: appState.empresas[0].id,
+        versaoCalculos: prev.versaoCalculos + 1
+      }));
+    }
+  }, [empresaAtual, appState.empresas]);
 
   // Normalização: garantir INSS = 0% por padrão quando indefinido
   useEffect(() => {
@@ -527,17 +540,59 @@ export const MSPApp: React.FC = () => {
   // Verificar se empresa existe antes de renderizar
   if (!empresaAtual) {
     console.error('❌ Empresa atual não encontrada:', appState.empresaAtualId);
+    
+    // Tentar corrigir automaticamente antes de mostrar erro
+    const handleAutoFix = () => {
+      console.log('🔧 Tentando correção automática...');
+      if (appState.empresas.length > 0) {
+        setAppState(prev => ({
+          ...prev,
+          empresaAtualId: appState.empresas[0].id,
+          versaoCalculos: prev.versaoCalculos + 1
+        }));
+      } else {
+        // Reset completo para estado inicial
+        const estadoInicial = resetToInitialState();
+        setAppState(estadoInicial);
+      }
+    };
+
+    const handleResetData = () => {
+      console.log('🔄 Resetando todos os dados...');
+      const estadoInicial = resetToInitialState();
+      setAppState(estadoInicial);
+    };
+
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-subtle">
-        <div className="text-center">
+        <div className="text-center max-w-md mx-auto p-6">
           <h1 className="text-2xl font-bold text-destructive mb-4">Erro: Empresa não encontrada</h1>
-          <p className="text-muted-foreground">ID da empresa: {appState.empresaAtualId}</p>
-          <button 
-            onClick={() => window.location.reload()} 
-            className="mt-4 px-4 py-2 bg-primary text-primary-foreground rounded"
-          >
-            Recarregar Aplicação
-          </button>
+          <p className="text-muted-foreground mb-4">
+            ID da empresa: {appState.empresaAtualId}
+          </p>
+          <p className="text-sm text-muted-foreground mb-6">
+            Isso pode acontecer quando os dados locais estão corrompidos ou incompatíveis.
+          </p>
+          <div className="space-y-3">
+            <button 
+              onClick={handleAutoFix}
+              className="w-full px-4 py-2 bg-primary text-primary-foreground rounded hover:bg-primary/90"
+            >
+              Tentar Correção Automática
+            </button>
+            <button 
+              onClick={handleResetData}
+              className="w-full px-4 py-2 bg-orange-600 text-white rounded hover:bg-orange-700"
+            >
+              Resetar Dados (Perderá dados salvos)
+            </button>
+            <button 
+              onClick={() => window.location.reload()} 
+              className="w-full px-4 py-2 bg-secondary text-secondary-foreground rounded hover:bg-secondary/90"
+            >
+              Recarregar Aplicação
+            </button>
+          </div>
         </div>
       </div>
     );

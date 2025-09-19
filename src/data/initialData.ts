@@ -184,5 +184,37 @@ export function loadFromStorage(): AppState | null {
 
 export function getInitialState(): AppState {
   const stored = loadFromStorage();
-  return stored || initialAppState;
+  
+  // Se não há dados armazenados, retornar estado inicial
+  if (!stored) {
+    return initialAppState;
+  }
+  
+  // Validar se o estado armazenado é válido
+  if (!stored.empresas || !Array.isArray(stored.empresas) || stored.empresas.length === 0) {
+    console.log('🔄 Estado armazenado inválido (sem empresas), usando estado inicial');
+    return initialAppState;
+  }
+  
+  // Validar se a empresa atual existe
+  const empresaAtualExiste = stored.empresas.some(e => e.id === stored.empresaAtualId);
+  if (!empresaAtualExiste) {
+    console.log(`🔄 Empresa atual inválida (${stored.empresaAtualId}), corrigindo para primeira disponível`);
+    return {
+      ...stored,
+      empresaAtualId: stored.empresas[0].id
+    };
+  }
+  
+  return stored;
+}
+
+export function clearAllData(): void {
+  unifiedStorage.clear();
+  console.log('🗑️ MSP-FTE: Todos os dados foram limpos');
+}
+
+export function resetToInitialState(): AppState {
+  clearAllData();
+  return initialAppState;
 }
