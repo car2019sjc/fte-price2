@@ -15,4 +15,31 @@ export default defineConfig(({ mode }) => ({
       "@": path.resolve(__dirname, "./src"),
     },
   },
+  build: {
+    // Configurações específicas para produção
+    outDir: "dist",
+    assetsDir: "assets",
+    sourcemap: false,
+    minify: "terser",
+    rollupOptions: {
+      output: {
+        // Garantir que os arquivos JS tenham extensão .js
+        entryFileNames: "assets/[name].[hash].js",
+        chunkFileNames: "assets/[name].[hash].js",
+        assetFileNames: "assets/[name].[hash].[ext]",
+        // Configurar MIME types corretos
+        manualChunks: {
+          vendor: ["react", "react-dom"],
+          ui: ["@radix-ui/react-dialog", "@radix-ui/react-tabs", "@radix-ui/react-toast"],
+        },
+      },
+    },
+    // Configurações de assets
+    assetsInlineLimit: 4096,
+  },
+  // Configurações para o preview server
+  preview: {
+    port: 4173,
+    host: true,
+  },
 }));
