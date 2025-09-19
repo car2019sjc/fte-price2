@@ -47,7 +47,12 @@ export const MSPApp: React.FC = () => {
   // Empresa atual
   const empresaAtual = appState.empresas.find(e => e.id === appState.empresaAtualId);
 
-  console.log(`🔄 MSP-FTE App: Estado carregado - ${empresaAtual?.nome} com ${empresaAtual?.perfis?.length || 0} perfis`);
+  console.log(`🔄 MSP-FTE App: Estado carregado - ${empresaAtual?.nome || 'NENHUMA'} com ${empresaAtual?.perfis?.length || 0} perfis`);
+  
+  // Log de debug para empresa atual não encontrada
+  if (!empresaAtual && appState.empresaAtualId) {
+    console.log(`❌ Empresa atual não encontrada: ${appState.empresaAtualId}`);
+  }
 
   // Normalização: se empresaAtualId inválido (ex.: artefato '::create') ou empresa removida, selecionar a primeira disponível
   useEffect(() => {
@@ -61,7 +66,9 @@ export const MSPApp: React.FC = () => {
       return;
     }
     
-    if ((!idValido || ehCodigoAcao) && appState.empresas.length > 0) {
+    // Se empresaAtualId não é válido (empresa foi removida) ou é código de ação
+    if (!idValido || ehCodigoAcao) {
+      console.log(`🔄 MSP-FTE App: Empresa atual inválida (${appState.empresaAtualId}), selecionando primeira disponível...`);
       setAppState(prev => ({
         ...prev,
         empresaAtualId: appState.empresas[0].id,
