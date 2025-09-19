@@ -62,7 +62,10 @@ export const MSPApp: React.FC = () => {
     // Se não há empresas, resetar para estado inicial
     if (appState.empresas.length === 0) {
       console.log('🔄 MSP-FTE App: Nenhuma empresa encontrada, resetando para estado inicial...');
-      setAppState(getInitialState());
+      const estadoInicial = getInitialState();
+      setAppState(estadoInicial);
+      // Salvar imediatamente para evitar loop
+      saveToStorage(estadoInicial);
       return;
     }
     
