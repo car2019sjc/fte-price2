@@ -82,10 +82,12 @@ export const Navigation: React.FC<NavigationProps> = ({
       
       // Soma dos percentuais de lucro das planilhas multiplicados pelos FTEs
       perfisAtivos.forEach(perfil => {
-        if (perfil.planilhaId && planilhas[perfil.planilhaId]) {
-          const planilha = planilhas[perfil.planilhaId];
+        if (perfil.planilhaInterna && planilhas[perfil.planilhaInterna]) {
+          const planilha = planilhas[perfil.planilhaInterna];
           const percentualLucro = planilha.lucroPercentual || 0;
           const ftes = perfil.ftes || 0;
+          
+          console.log(`🔍 Navigation: Perfil ${perfil.perfil} - Planilha: ${perfil.planilhaInterna}, Lucro %: ${percentualLucro}%, FTEs: ${ftes}`);
           
           // Somar percentual de lucro multiplicado pelos FTEs
           totalPercentualLucro += percentualLucro * ftes;
@@ -93,9 +95,13 @@ export const Navigation: React.FC<NavigationProps> = ({
       });
     }
 
+    console.log(`🔍 Navigation: totalPercentualLucro: ${totalPercentualLucro}, totalFTEs: ${totalFTEs}`);
+    const margemMedia = totalFTEs > 0 ? totalPercentualLucro / totalFTEs : 0;
+    console.log(`🔍 Navigation: margemMedia calculada: ${margemMedia.toFixed(2)}%`);
+
     return {
       custoMedio: planilhasValidas > 0 ? totalCusto / planilhasValidas : 0,
-      margemMedia: totalFTEs > 0 ? totalPercentualLucro / totalFTEs : 0
+      margemMedia
     };
   }, [planilhas, variaveisGlobais, planilhasArray.length, perfis, custosCalculados]);
 
