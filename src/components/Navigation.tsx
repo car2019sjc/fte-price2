@@ -70,27 +70,32 @@ export const Navigation: React.FC<NavigationProps> = ({
       }
     });
 
-    // Calcular margem média: Lucro Total / FTEs da empresa (mesma lógica do ResumoTab)
-    let lucroTotal = 0;
+    // Calcular margem média: Soma dos percentuais de lucro das planilhas / Total FTEs
+    let totalPercentualLucro = 0;
     let totalFTEs = 0;
 
-    if (perfis && perfis.length > 0 && custosCalculados) {
+    if (perfis && perfis.length > 0 && planilhas) {
       const perfisAtivos = perfis.filter(p => p.ativo);
       
-      // Total FTEs (mesma lógica do ResumoTab)
+      // Total FTEs
       totalFTEs = perfisAtivos.reduce((total, perfil) => total + perfil.ftes, 0);
       
-      // Lucro Total (mesma lógica do ResumoTab)
-      lucroTotal = perfisAtivos.reduce((total, perfil) => {
-        const custo = custosCalculados[perfil.id];
-        const lucroUnitario = custo?.detalhes?.lucro || 0;
-        return total + (lucroUnitario * perfil.ftes);
-      }, 0);
+      // Soma dos percentuais de lucro das planilhas multiplicados pelos FTEs
+      perfisAtivos.forEach(perfil => {
+        if (perfil.planilhaId && planilhas[perfil.planilhaId]) {
+          const planilha = planilhas[perfil.planilhaId];
+          const percentualLucro = planilha.lucroPercentual || 0;
+          const ftes = perfil.ftes || 0;
+          
+          // Somar percentual de lucro multiplicado pelos FTEs
+          totalPercentualLucro += percentualLucro * ftes;
+        }
+      });
     }
 
     return {
       custoMedio: planilhasValidas > 0 ? totalCusto / planilhasValidas : 0,
-      margemMedia: totalFTEs > 0 ? lucroTotal / totalFTEs : 0
+      margemMedia: totalFTEs > 0 ? totalPercentualLucro / totalFTEs : 0
     };
   }, [planilhas, variaveisGlobais, planilhasArray.length, perfis, custosCalculados]);
 
