@@ -1,6 +1,6 @@
 // MSP-FTE Professional Navigation Component
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent } from '@/components/ui/card';
 import { Calculator, Users, Settings, BarChart3, FileSpreadsheet, Building2, TrendingUp } from 'lucide-react';
@@ -43,8 +43,40 @@ export const Navigation: React.FC<NavigationProps> = ({
 
   // Calcular custo médio e margem média apenas quando necessário
   const planilhasArray = planilhas ? Object.entries(planilhas) : [];
-  const custoMedio = 0; // Desabilitado para evitar cálculos desnecessários
-  const margemMedia = 0; // Desabilitado para evitar cálculos desnecessários
+  
+  const { custoMedio, margemMedia } = useMemo(() => {
+    if (!planilhas || !variaveisGlobais || planilhasArray.length === 0) {
+      return { custoMedio: 0, margemMedia: 0 };
+    }
+
+    let totalCusto = 0;
+    let totalMargem = 0;
+    let planilhasValidas = 0;
+
+    planilhasArray.forEach(([id, planilha]) => {
+      try {
+        const custoUnitario = calcularCustoUnitarioPlanilha(planilha, variaveisGlobais);
+        const detalhes = calcularDetalhesPlanilha(planilha, variaveisGlobais);
+        
+        if (custoUnitario > 0) {
+          totalCusto += custoUnitario;
+          // Calcular margem: (valorFinal - custoTotal) / custoTotal * 100
+          const margem = detalhes.custoTotal > 0 
+            ? ((detalhes.valorFinal - detalhes.custoTotal) / detalhes.custoTotal) * 100 
+            : 0;
+          totalMargem += margem;
+          planilhasValidas++;
+        }
+      } catch (error) {
+        console.warn(`⚠️ Navigation: Erro ao calcular planilha ${id}:`, error);
+      }
+    });
+
+    return {
+      custoMedio: planilhasValidas > 0 ? totalCusto / planilhasValidas : 0,
+      margemMedia: planilhasValidas > 0 ? totalMargem / planilhasValidas : 0
+    };
+  }, [planilhas, variaveisGlobais, planilhasArray.length]);
 
   return (
     <header className="bg-card border-b border-border shadow-professional">
