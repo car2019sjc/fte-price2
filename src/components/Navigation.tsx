@@ -24,6 +24,7 @@ interface NavigationProps {
   planilhas?: Record<string, PlanilhaInterna>;
   variaveisGlobais?: VariaveisGlobais;
   perfis?: any[]; // Perfis da empresa atual para cálculo de FTEs
+  custosCalculados?: any; // Custos já calculados para usar no lucro total
 }
 
 export const Navigation: React.FC<NavigationProps> = ({
@@ -38,7 +39,8 @@ export const Navigation: React.FC<NavigationProps> = ({
   onRestoreGlobal,
   planilhas,
   variaveisGlobais,
-  perfis
+  perfis,
+  custosCalculados
 }) => {
   const formatCurrency = (value: number) => 
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
@@ -68,31 +70,29 @@ export const Navigation: React.FC<NavigationProps> = ({
       }
     });
 
-    // Calcular margem média: Lucro Total / FTEs da empresa
+    // Calcular margem média: Lucro Total / FTEs da empresa (mesma lógica do ResumoTab)
     let lucroTotal = 0;
     let totalFTEs = 0;
 
-    if (perfis && perfis.length > 0) {
-      perfis.forEach(perfil => {
-        if (perfil.ativo && perfil.planilhaId && planilhas[perfil.planilhaId]) {
-          try {
-            const detalhes = calcularDetalhesPlanilha(planilhas[perfil.planilhaId], variaveisGlobais);
-            const ftes = perfil.ftes || 0;
-            
-            lucroTotal += detalhes.lucro * ftes;
-            totalFTEs += ftes;
-          } catch (error) {
-            console.warn(`⚠️ Navigation: Erro ao calcular perfil ${perfil.id}:`, error);
-          }
-        }
-      });
+    if (perfis && perfis.length > 0 && custosCalculados) {
+      const perfisAtivos = perfis.filter(p => p.ativo);
+      
+      // Total FTEs (mesma lógica do ResumoTab)
+      totalFTEs = perfisAtivos.reduce((total, perfil) => total + perfil.ftes, 0);
+      
+      // Lucro Total (mesma lógica do ResumoTab)
+      lucroTotal = perfisAtivos.reduce((total, perfil) => {
+        const custo = custosCalculados[perfil.id];
+        const lucroUnitario = custo?.detalhes?.lucro || 0;
+        return total + (lucroUnitario * perfil.ftes);
+      }, 0);
     }
 
     return {
       custoMedio: planilhasValidas > 0 ? totalCusto / planilhasValidas : 0,
       margemMedia: totalFTEs > 0 ? lucroTotal / totalFTEs : 0
     };
-  }, [planilhas, variaveisGlobais, planilhasArray.length, perfis]);
+  }, [planilhas, variaveisGlobais, planilhasArray.length, perfis, custosCalculados]);
 
   return (
     <header className="bg-card border-b border-border shadow-professional">
