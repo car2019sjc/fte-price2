@@ -99,7 +99,7 @@ function calcularDetalhamento(
   const sobreAviso = calcularSobreAviso(planilha, valorHora);
   console.log(`📞 Sobre Aviso: R$ ${sobreAviso.toFixed(2)}`);
 
-  const salarioComAdicionais = salarioBase + adicionalNoturno + horasExtras + sobreAviso;
+  const salarioComAdicionais = salarioBase + remuneracaoEstrategica + adicionalNoturno + horasExtras + sobreAviso;
 
   // 2. ENCARGOS (baseados apenas no salário base)
   const { encargos, detalhamentoEncargos } = calcularEncargos(planilha, salarioBase);
@@ -113,24 +113,26 @@ function calcularDetalhamento(
   const despesasAdm = calcularDespesasAdm(planilha, salarioBase, encargos);
   console.log(`🏢 Despesas Adm: R$ ${despesasAdm.toFixed(2)}`);
 
-  // 5. FORMAÇÃO DE PREÇO (Base de Custos)
-  const baseCustos = salarioComAdicionais + remuneracaoEstrategica + encargos + beneficios + despesasAdm;
+  // 5. FORMAÇÃO DE PREÇO (Base de Custos) - alinhado com PlanilhaModal
+  const baseCustos = salarioComAdicionais + encargos + beneficios + despesasAdm;
   console.log(`💰 Base de Custos: R$ ${baseCustos.toFixed(2)}`);
 
-  // 6. LUCRO E COMISSÕES
-  const { lucro, precoSemImpostos, comissoes } = calcularLucroEComissoes(planilha, baseCustos);
+  // 6. LUCRO E COMISSÕES (incluindo dissídio no cálculo)
+  const { lucro, precoSemImpostos, comissoes } = calcularLucroEComissoes(planilha, baseCustos, variaveisGlobais);
   console.log(`📈 Lucro: R$ ${lucro.toFixed(2)} | Preço sem impostos: R$ ${precoSemImpostos.toFixed(2)}`);
 
   // 7. IMPOSTOS
   const impostos = calcularImpostos(planilha, variaveisGlobais, precoSemImpostos);
   console.log(`🧾 Impostos: R$ ${impostos.toFixed(2)}`);
 
-  // 8. DISSÍDIO
-  const dissidio = calcularDissidio(planilha, variaveisGlobais, salarioComAdicionais + remuneracaoEstrategica + encargos + beneficios);
+  // 8. DISSÍDIO (já incluído no cálculo das comissões)
+  const dissidio = calcularDissidio(planilha, variaveisGlobais, baseCustos);
   console.log(`📅 Dissídio: R$ ${dissidio.toFixed(2)}`);
 
   // 9. AJUSTES FINAIS
-  const valorPreAjustes = precoSemImpostos + impostos + dissidio;
+  // Incluir comissões no preço sem impostos para consistência
+  const precoSemImpostosComComissoes = precoSemImpostos + comissoes.total;
+  const valorPreAjustes = precoSemImpostosComComissoes + impostos;
   const { valorFinal, valorAdicional, fatorAjuste, desconto } = aplicarAjustesFinais(planilha, valorPreAjustes);
   
   console.log(`✨ Valor Final: R$ ${valorFinal.toFixed(2)}`);
@@ -149,7 +151,7 @@ function calcularDetalhamento(
     despesasAdm,
     lucro,
     comissoes,
-    precoSemImpostos,
+    precoSemImpostos: precoSemImpostosComComissoes,
     impostos,
     dissidio,
     valorAdicional,
@@ -347,13 +349,15 @@ function calcularDespesasAdm(planilha: PlanilhaInterna, salarioBase: number, enc
   return 0;
 }
 
-function calcularLucroEComissoes(planilha: PlanilhaInterna, baseCustos: number): {
+function calcularLucroEComissoes(planilha: PlanilhaInterna, baseCustos: number, variaveisGlobais: VariaveisGlobais): {
   lucro: number;
   precoSemImpostos: number;
   comissoes: ComissoesCalculadas;
 } {
   const lucroPercentual = (planilha.lucroPercentual || 0) / 100;
-  const comissaoPercentual = ((planilha.gerentePercentual || 0) + (planilha.accountPercentual || 0)) / 100;
+
+  // Calcular dissídio para incluir no preço sem impostos
+  const dissidio = calcularDissidio(planilha, variaveisGlobais, baseCustos);
 
   let lucro: number;
   let precoSemImpostos: number;
@@ -361,14 +365,16 @@ function calcularLucroEComissoes(planilha: PlanilhaInterna, baseCustos: number):
   // Cenário 1: Lucro absoluto
   if (planilha.lucroValor && planilha.lucroValor > 0) {
     lucro = planilha.lucroValor;
-    precoSemImpostos = (baseCustos + lucro) / (1 - comissaoPercentual);
+    precoSemImpostos = baseCustos + lucro + dissidio;
   }
   // Cenário 2: Lucro percentual
   else {
-    precoSemImpostos = baseCustos / (1 - lucroPercentual - comissaoPercentual);
-    lucro = precoSemImpostos * lucroPercentual;
+    // Calcular lucro baseado na base de custos (sem dissídio)
+    lucro = baseCustos * lucroPercentual;
+    precoSemImpostos = baseCustos + lucro + dissidio;
   }
 
+  // Comissões baseadas no preço sem impostos (mesma lógica do PlanilhaModal)
   const account = precoSemImpostos * ((planilha.accountPercentual || 0) / 100);
   const gerenteOp = precoSemImpostos * ((planilha.gerentePercentual || 0) / 100);
 

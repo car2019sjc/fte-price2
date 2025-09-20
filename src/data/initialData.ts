@@ -24,6 +24,9 @@ export const initialVariaveisGlobais: VariaveisGlobais = {
 export const initialEmpresa: Empresa = {
   id: 'empresa-demo',
   nome: 'Empresa Demonstração MSP-FTE',
+  // Inicializar arrays vazios para faturamento e despesas mensais específicos da empresa
+  despesasMensais: [],
+  faturamentoMensal: [],
   planilhasInternas: {
     'planilha-analista': {
       nome: 'Analista Sênior TI',
@@ -206,6 +209,30 @@ export function getInitialState(): AppState {
     };
   }
   
+  // Migrar dados de faturamento e despesas das variáveis globais para a empresa atual
+  const empresaAtual = stored.empresas.find(e => e.id === stored.empresaAtualId);
+  if (empresaAtual) {
+    // Migrar despesas mensais se existirem nas variáveis globais
+    if (stored.variaveisGlobais.despesasMensais && stored.variaveisGlobais.despesasMensais.length > 0) {
+      console.log('🔄 Migrando: Movendo despesasMensais das variáveis globais para a empresa atual');
+      empresaAtual.despesasMensais = stored.variaveisGlobais.despesasMensais;
+      // Remover das variáveis globais
+      delete stored.variaveisGlobais.despesasMensais;
+    } else if (!empresaAtual.despesasMensais) {
+      empresaAtual.despesasMensais = [];
+    }
+
+    // Migrar faturamento mensal se existir nas variáveis globais
+    if (stored.variaveisGlobais.faturamentoMensal && stored.variaveisGlobais.faturamentoMensal.length > 0) {
+      console.log('🔄 Migrando: Movendo faturamentoMensal das variáveis globais para a empresa atual');
+      empresaAtual.faturamentoMensal = stored.variaveisGlobais.faturamentoMensal;
+      // Remover das variáveis globais
+      delete stored.variaveisGlobais.faturamentoMensal;
+    } else if (!empresaAtual.faturamentoMensal) {
+      empresaAtual.faturamentoMensal = [];
+    }
+  }
+  
   return stored;
 }
 
@@ -217,4 +244,53 @@ export function clearAllData(): void {
 export function resetToInitialState(): AppState {
   clearAllData();
   return initialAppState;
+}
+
+/**
+ * Migra dados de backup para garantir compatibilidade com versões anteriores
+ */
+export function migrateBackupData(data: any): any {
+  if (!data) return data;
+  
+  // Migrar AppState
+  if (data.appState) {
+    // Garantir que cada empresa tenha os arrays de dados
+    if (data.appState.empresas && Array.isArray(data.appState.empresas)) {
+      data.appState.empresas.forEach((empresa: any) => {
+        if (!empresa.despesasMensais) {
+          empresa.despesasMensais = [];
+        }
+        if (!empresa.faturamentoMensal) {
+          empresa.faturamentoMensal = [];
+        }
+      });
+    }
+
+    // Migrar dados das variáveis globais para a empresa atual (se existirem)
+    if (data.appState.variaveisGlobais) {
+      const empresaAtual = data.appState.empresas?.find((e: any) => e.id === data.appState.empresaAtualId);
+      if (empresaAtual) {
+        if (data.appState.variaveisGlobais.despesasMensais && data.appState.variaveisGlobais.despesasMensais.length > 0) {
+          empresaAtual.despesasMensais = data.appState.variaveisGlobais.despesasMensais;
+          delete data.appState.variaveisGlobais.despesasMensais;
+        }
+        if (data.appState.variaveisGlobais.faturamentoMensal && data.appState.variaveisGlobais.faturamentoMensal.length > 0) {
+          empresaAtual.faturamentoMensal = data.appState.variaveisGlobais.faturamentoMensal;
+          delete data.appState.variaveisGlobais.faturamentoMensal;
+        }
+      }
+    }
+  }
+  
+  // Migrar dados de empresa individual (formato antigo)
+  if (data.variaveisGlobais) {
+    if (!data.variaveisGlobais.despesasMensais) {
+      data.variaveisGlobais.despesasMensais = [];
+    }
+    if (!data.variaveisGlobais.faturamentoMensal) {
+      data.variaveisGlobais.faturamentoMensal = [];
+    }
+  }
+  
+  return data;
 }

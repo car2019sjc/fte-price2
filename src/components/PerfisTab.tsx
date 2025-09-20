@@ -65,7 +65,7 @@ export const PerfisTab: React.FC<PerfisTabProps> = ({
       <Card 
         key={perfil.id}
         className={`shadow-professional hover:shadow-elevated transition-professional group ${
-          !perfil.ativo ? 'opacity-60' : ''
+          !perfil.ativo ? 'opacity-60 bg-orange-50 dark:bg-orange-950/20 border-2 border-orange-300 dark:border-orange-700' : ''
         }`}
       >
         <CardHeader className="pb-3">
@@ -274,7 +274,7 @@ export const PerfisTab: React.FC<PerfisTabProps> = ({
       {/* Perfis Inativos */}
       {perfisInativos.length > 0 && (
         <div>
-          <h3 className="heading-md mb-4 flex items-center gap-2 text-muted-foreground">
+          <h3 className="heading-md mb-4 flex items-center gap-2 text-orange-600 dark:text-orange-400">
             <UserX className="h-5 w-5" />
             Perfis Inativos
           </h3>

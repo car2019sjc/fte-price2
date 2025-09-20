@@ -5,6 +5,9 @@ export interface Empresa {
   nome: string;
   planilhasInternas: Record<string, PlanilhaInterna>;
   perfis: Perfil[];
+  // Dados específicos da empresa
+  despesasMensais?: DespesaMensal[];
+  faturamentoMensal?: FaturamentoMensal[];
 }
 
 export interface Perfil {
@@ -135,6 +138,18 @@ export interface InsumoItem {
   categoria?: 'alimentacao' | 'transporte' | 'saude' | 'outros';
 }
 
+export interface DespesaMensal {
+  mes: number; // 1-12 (janeiro a dezembro)
+  nome: string; // Nome do mês
+  valor: number; // Valor da despesa
+}
+
+export interface FaturamentoMensal {
+  mes: number; // 1-12 (janeiro a dezembro)
+  nome: string; // Nome do mês
+  valor: number; // Valor do faturamento
+}
+
 export interface VariaveisGlobais {
   // Parâmetros do Projeto
   projetoDuracaoMeses: number;
@@ -259,6 +274,12 @@ export interface ModalState {
     aberto: boolean;
   };
   gerencial: {
+    aberto: boolean;
+  };
+  timeline: {
+    aberto: boolean;
+  };
+  outrasDespesas: {
     aberto: boolean;
   };
 }

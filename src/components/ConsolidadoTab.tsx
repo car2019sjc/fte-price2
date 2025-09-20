@@ -14,7 +14,7 @@ import {
   Building2,
   Users
 } from 'lucide-react';
-import { Perfil, CustoCalculado, PlanilhaInterna } from '../types';
+import { Perfil, CustoCalculado, PlanilhaInterna, VariaveisGlobais, Empresa } from '../types';
 // Export helpers
 import * as XLSX from 'xlsx';
 import { saveAs } from 'file-saver';
@@ -24,13 +24,17 @@ interface ConsolidadoTabProps {
   custosCalculados: Record<string, CustoCalculado>;
   empresaNome: string;
   planilhas: Record<string, PlanilhaInterna>;
+  variaveisGlobais?: VariaveisGlobais;
+  empresaAtual?: Empresa;
 }
 
 export const ConsolidadoTab: React.FC<ConsolidadoTabProps> = ({
   perfis,
   custosCalculados,
   empresaNome,
-  planilhas
+  planilhas,
+  variaveisGlobais,
+  empresaAtual
 }) => {
   const formatCurrency = (value: number) => 
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
@@ -189,6 +193,26 @@ export const ConsolidadoTab: React.FC<ConsolidadoTabProps> = ({
       ) + 2,
     }));
     (shDetalhado as unknown as { ['!cols']?: Array<{ wch: number }> })['!cols'] = cols;
+
+    // Planilha de Despesas Mensais (da empresa atual)
+    if (empresaAtual?.despesasMensais && empresaAtual.despesasMensais.length > 0) {
+      const despesasRows = empresaAtual.despesasMensais.map(despesa => ({
+        Mes: despesa.nome,
+        Valor: Number(despesa.valor.toFixed(2))
+      }));
+      const shDespesas = XLSX.utils.json_to_sheet(despesasRows);
+      XLSX.utils.book_append_sheet(workbook, shDespesas, 'Despesas Mensais');
+    }
+
+    // Planilha de Faturamento Mensal (da empresa atual)
+    if (empresaAtual?.faturamentoMensal && empresaAtual.faturamentoMensal.length > 0) {
+      const faturamentoRows = empresaAtual.faturamentoMensal.map(faturamento => ({
+        Mes: faturamento.nome,
+        Valor: Number(faturamento.valor.toFixed(2))
+      }));
+      const shFaturamento = XLSX.utils.json_to_sheet(faturamentoRows);
+      XLSX.utils.book_append_sheet(workbook, shFaturamento, 'Faturamento Mensal');
+    }
 
     const wbout = XLSX.write(workbook, { bookType: 'xlsx', type: 'array' });
     const blob = new Blob([wbout], { type: 'application/octet-stream' });

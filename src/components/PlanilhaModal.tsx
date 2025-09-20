@@ -21,7 +21,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { PlanilhaInterna, VariaveisGlobais, InsumosDetalhamento } from '../types';
-import { calcularCustoUnitarioPlanilha } from '../utils/calculations';
+import { calcularCustoUnitarioPlanilha, calcularDetalhesPlanilha } from '../utils/calculations';
 import { useToast } from '../hooks/use-toast';
 
 interface PlanilhaModalProps {
@@ -144,7 +144,9 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
         salarioBase: formData.salarioBase,
         nome: formData.nome
       });
-      return calcularCustoUnitarioPlanilha(formData, variaveisGlobais);
+      const custo = calcularCustoUnitarioPlanilha(formData, variaveisGlobais);
+      console.log('🔍 Custo calculado pelo núcleo:', custo);
+      return custo;
     } catch (error) {
       console.error('Erro no cálculo:', error);
       return 0;
@@ -166,10 +168,22 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
     const sobreAviso = (formData.sobreAvisoHoras || 0) * valorHora * 0.30;
     
     const totalAdicionais = adicionalNoturno + horasExtras + sobreAviso;
-    const salarioComAdicionais = salarioBase + totalAdicionais;
+    const remuneracaoEstrategica = formData.remuneracaoEstrategica || 0;
+    const salarioComAdicionais = salarioBase + remuneracaoEstrategica + totalAdicionais;
+    
+    console.log('💰 Detalhamento Salário com Adicionais:');
+    console.log('  Salário Base:', salarioBase);
+    console.log('  Remuneração Estratégica:', remuneracaoEstrategica);
+    console.log('  Adicionais (Noturno+Extras+Sobre Aviso):', totalAdicionais);
+    console.log('  Total Salário com Adicionais:', salarioComAdicionais);
     
     // Encargos (estimativa baseada no salário base + adicionais)
     const estimativaEncargos = salarioComAdicionais * 0.647; // 64,7% conforme planilha
+    
+    console.log('💼 Detalhamento Encargos:');
+    console.log('  Base de cálculo (Salário com Adicionais):', salarioComAdicionais);
+    console.log('  Percentual aplicado: 64,7%');
+    console.log('  Valor dos Encargos:', estimativaEncargos);
     
     // Benefícios (insumos detalhados ou individuais + globais)
     const beneficiosIndividuais = (formData.confraternizacao || 0) + 
@@ -217,49 +231,28 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
 
   // Calcular valores intermediários para as margens
   const calcularMargensIntermediarias = useMemo(() => {
-    // Componentes detalhados para debug
-    const { salarioComAdicionais, estimativaEncargos, totalBeneficios } = detalhesCalculados;
+    // Usar o cálculo do núcleo para garantir consistência
+    const detalhesNucleo = calcularDetalhesPlanilha(formData, variaveisGlobais);
     
-    console.log('🧮 CÁLCULO VALOR SEM IMPOSTOS - DETALHAMENTO:');
-    console.log('💰 Salário com Adicionais (Base+Estratégica+Extras):', salarioComAdicionais);
-    console.log('💼 Encargos:', estimativaEncargos);
-    console.log('🎁 Total Benefícios:', totalBeneficios);
-
-    // Despesas Administrativas
-    const salarioBase = formData.salarioBase || 0;
-    const despesasAdmValor = (formData.despesasAdmValor || 0) + 
-                           ((formData.despesasAdmPercentual || 0) / 100 * (salarioBase + estimativaEncargos));
-    console.log('🏢 Despesas Administrativas:', despesasAdmValor);
-
-    // Lucro - calcular valor baseado em percentual ou valor fixo
-    const lucroPercentual = (formData.lucroPercentual || 0) / 100;
-    let lucroValor: number;
+    console.log('🧮 USANDO CÁLCULO DO NÚCLEO PARA CONSISTÊNCIA:');
+    console.log('💰 Preço sem impostos (Núcleo):', detalhesNucleo.precoSemImpostos);
+    console.log('✨ Valor final (Núcleo):', detalhesNucleo.valorFinal);
+    console.log('🏢 Despesas Adm (Núcleo):', detalhesNucleo.despesasAdm);
+    console.log('📊 Salário com Adicionais (Núcleo):', detalhesNucleo.salarioComAdicionais);
+    console.log('💼 Encargos (Núcleo):', detalhesNucleo.encargos);
     
-    if (formData.lucroValor && formData.lucroValor > 0) {
-      lucroValor = formData.lucroValor;
-    } else {
-      lucroValor = (salarioComAdicionais + estimativaEncargos + totalBeneficios) * lucroPercentual;
-    }
-    console.log('📈 Lucro:', lucroValor);
-
-    // Dissídio - calcular valor baseado em percentual sobre a base
-    const dissidioValor = (formData.dissidioPercentual || 0) / 100 * (salarioComAdicionais + estimativaEncargos + totalBeneficios);
-    console.log('📅 Dissídio:', dissidioValor);
-
-    // FÓRMULA FINAL: Salário Base + Rem. Estratégica + Encargos + Benefícios + Total Despesas Adm + Lucro + Dissídio
-    const precoSemImpostos = salarioComAdicionais + estimativaEncargos + totalBeneficios + despesasAdmValor + lucroValor + dissidioValor;
-    
-    console.log('✨ VALOR SEM IMPOSTOS TOTAL:', precoSemImpostos);
-    console.log('📝 Fórmula: Sal.Adicionais(' + salarioComAdicionais + ') + Encargos(' + estimativaEncargos + ') + Benefícios(' + totalBeneficios + ') + Desp.Adm(' + despesasAdmValor + ') + Lucro(' + lucroValor + ') + Dissídio(' + dissidioValor + ')');
+    // Usar os valores do núcleo para garantir consistência
+    const precoSemImpostos = detalhesNucleo.precoSemImpostos;
+    const despesasAdmValor = detalhesNucleo.despesasAdm;
+    const lucroValor = detalhesNucleo.lucro;
+    const gerenteValor = detalhesNucleo.comissoes.gerenteOp;
+    const accountValor = detalhesNucleo.comissoes.account;
+    const dissidioValor = detalhesNucleo.dissidio;
 
     // Valores intermediários para visualização (mantidos para compatibilidade)
-    const custoBaseSemMargens = salarioBase + estimativaEncargos;
+    const custoBaseSemMargens = detalhesNucleo.salarioBase + detalhesNucleo.encargos;
     const custoComDespesas = custoBaseSemMargens + despesasAdmValor;
     const custoComLucro = custoComDespesas + lucroValor;
-
-    // Comissões baseadas no preço sem impostos
-    const gerenteValor = precoSemImpostos * ((formData.gerentePercentual || 0) / 100);
-    const accountValor = precoSemImpostos * ((formData.accountPercentual || 0) / 100);
 
     // Valores intermediários para visualização
     const custoComGerente = custoComLucro + gerenteValor;
@@ -280,7 +273,7 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
       accountValor,
       dissidioValor
     };
-  }, [formData, detalhesCalculados]);
+  }, [formData, variaveisGlobais]);
 
   const handleInputChange = (field: keyof PlanilhaInterna, value: any) => {
     setFormData(prev => ({

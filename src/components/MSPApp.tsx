@@ -15,7 +15,8 @@ import {
 import { 
   getInitialState, 
   saveToStorage,
-  resetToInitialState 
+  resetToInitialState,
+  migrateBackupData 
 } from '../data/initialData';
 import { calcularCustoPerfil } from '../utils/calculations';
 import { Navigation, TabType } from './Navigation';
@@ -26,6 +27,8 @@ import { ResumoTab } from './ResumoTab';
 import { ConsolidadoTab } from './ConsolidadoTab';
 import { PlanilhaModal } from './PlanilhaModal';
 import { EncargosModal } from './EncargosModal';
+import { TimelineModal } from './TimelineModal';
+import OutrasDespesasModal from './OutrasDespesasModal';
 
 export const MSPApp: React.FC = () => {
   const { toast } = useToast();
@@ -42,7 +45,9 @@ export const MSPApp: React.FC = () => {
     insumos: { aberto: false },
     perfil: { aberto: false, modo: 'criar' },
     consolidado: { aberto: false },
-    gerencial: { aberto: false }
+    gerencial: { aberto: false },
+    timeline: { aberto: false },
+    outrasDespesas: { aberto: false }
   });
 
   // Empresa atual
@@ -118,6 +123,9 @@ export const MSPApp: React.FC = () => {
     if (!empresaAtual) return {};
     
     console.log(`🚀 MSP-FTE: Iniciando cálculos em tempo real (versão ${appState.versaoCalculos})`);
+    console.log(`🏢 MSP-FTE: Empresa atual: ${empresaAtual.nome} (${empresaAtual.id})`);
+    console.log(`👥 MSP-FTE: Perfis da empresa atual:`, empresaAtual.perfis.map(p => ({ id: p.id, perfil: p.perfil, ativo: p.ativo, ftes: p.ftes })));
+    
     const tempoInicio = performance.now();
     
     const custos: Record<string, CustoCalculado> = {};
@@ -126,11 +134,13 @@ export const MSPApp: React.FC = () => {
     empresaAtual.perfis.forEach(perfil => {
       if (perfil.ativo) {
         try {
-          custos[perfil.id] = calcularCustoPerfil(
+          const custo = calcularCustoPerfil(
             perfil,
             empresaAtual.planilhasInternas,
             appState.variaveisGlobais
           );
+          custos[perfil.id] = custo;
+          console.log(`💰 MSP-FTE: Perfil ${perfil.id} (${perfil.perfil}) - Custo: R$ ${custo?.custoTotal?.toFixed(2) || '0.00'}`);
           perfisCalculados++;
         } catch (error) {
           console.error(`❌ Erro ao calcular perfil ${perfil.perfil}:`, error);
@@ -143,6 +153,33 @@ export const MSPApp: React.FC = () => {
     
     return custos;
   }, [empresaAtual, appState.variaveisGlobais, appState.versaoCalculos]);
+
+  // Calcular custos globais para todas as empresas
+  const custosGlobais = useMemo(() => {
+    console.log(`🌍 MSP-FTE: Calculando custos globais (versão ${appState.versaoCalculos})`);
+    console.log(`🔍 MSP-FTE: Total de empresas: ${appState.empresas.length}`);
+    
+    return appState.empresas.map(emp => {
+      console.log(`🏢 MSP-FTE: Processando empresa ${emp.nome} (${emp.id})`);
+      console.log(`👥 MSP-FTE: Perfis da empresa ${emp.nome}:`, emp.perfis.map(p => ({ id: p.id, perfil: p.perfil, ativo: p.ativo, ftes: p.ftes })));
+      
+      // Filtrar apenas perfis ativos da empresa atual
+      const perfisAtivos = (emp.perfis || []).filter(p => p.ativo);
+      console.log(`✅ MSP-FTE: Perfis ativos da empresa ${emp.nome}: ${perfisAtivos.length}`);
+      
+      const custos: number = perfisAtivos.reduce((acc, p) => {
+        const calc = calcularCustoPerfil(p, emp.planilhasInternas || {}, appState.variaveisGlobais);
+        console.log(`💰 MSP-FTE: Perfil ${p.id} (${p.perfil}) - Custo: R$ ${calc?.custoTotal?.toFixed(2) || '0.00'}`);
+        return acc + (calc?.custoTotal || 0);
+      }, 0);
+      
+      const ftes = perfisAtivos.reduce((a, p) => a + p.ftes, 0);
+      
+      console.log(`📊 MSP-FTE: Empresa ${emp.nome} - Total: R$ ${custos.toFixed(2)}, FTEs: ${ftes}`);
+      
+      return { id: emp.id, nome: emp.nome, total: custos, ftes };
+    });
+  }, [appState.empresas, appState.variaveisGlobais, appState.versaoCalculos]);
 
   // Removido o write-back de custos para evitar sobrescrita do estado em ações rápidas
 
@@ -224,31 +261,7 @@ export const MSPApp: React.FC = () => {
     });
   }, [toast]);
 
-  // === FUNÇÃO DE RESET PARA DADOS INICIAIS ===
-  const handleResetarDados = useCallback(() => {
-    const confirmar = window.confirm(
-      '⚠️ ATENÇÃO: Esta ação irá resetar TODOS os dados para o estado inicial.\n\n' +
-      'Você perderá:\n' +
-      '• Todas as empresas criadas\n' +
-      '• Todas as planilhas personalizadas\n' +
-      '• Todos os perfis configurados\n' +
-      '• Todas as configurações\n\n' +
-      'Deseja continuar?'
-    );
-    
-    if (!confirmar) return;
 
-    console.log('🔄 MSP-FTE App: Resetando para dados iniciais...');
-    
-    const estadoInicial = getInitialState();
-    setAppState(estadoInicial);
-    saveToStorage(estadoInicial);
-
-    toast({
-      title: "🔄 Dados resetados",
-      description: "Sistema restaurado para o estado inicial com dados de demonstração.",
-    });
-  }, [toast]);
 
   const handleEditarPlanilha = useCallback((key: string, planilha: PlanilhaInterna) => {
     console.log(`🔧 MSP-FTE App: Abrindo modal para planilha ${key}`);
@@ -289,14 +302,29 @@ export const MSPApp: React.FC = () => {
 
   const handleAlternarPerfisDaPlanilha = useCallback((planilhaKey: string, ativo: boolean) => {
     if (!empresaAtual) return;
+    
+    console.log(`🔄 MSP-FTE App: Alternando perfis da planilha ${planilhaKey} para ${ativo ? 'ativos' : 'inativos'} na empresa ${empresaAtual.nome}`);
+    const perfisAfetados = empresaAtual.perfis.filter(p => p.planilhaInterna === planilhaKey);
+    console.log(`🔍 MSP-FTE App: Perfis afetados:`, perfisAfetados.map(p => ({ id: p.id, perfil: p.perfil, ativo: p.ativo })));
+    
     setAppState(prev => ({
       ...prev,
-      empresas: prev.empresas.map(empresa => 
-        empresa.id === prev.empresaAtualId ? {
-          ...empresa,
-          perfis: empresa.perfis.map(p => p.planilhaInterna === planilhaKey ? { ...p, ativo } : p)
-        } : empresa
-      ),
+      empresas: prev.empresas.map(empresa => {
+        if (empresa.id === prev.empresaAtualId) {
+          const perfisAtualizados = empresa.perfis.map(p => {
+            if (p.planilhaInterna === planilhaKey) {
+              console.log(`✅ MSP-FTE App: Perfil ${p.id} (${p.perfil}) da planilha ${planilhaKey} alterado de ${p.ativo} para ${ativo}`);
+              return { ...p, ativo };
+            }
+            return p;
+          });
+          return {
+            ...empresa,
+            perfis: perfisAtualizados
+          };
+        }
+        return empresa;
+      }),
       versaoCalculos: prev.versaoCalculos + 1
     }));
   }, [empresaAtual]);
@@ -447,14 +475,28 @@ export const MSPApp: React.FC = () => {
 
   const handleAlternarAtivo = useCallback((perfilId: string, ativo: boolean) => {
     if (!empresaAtual) return;
+    
+    console.log(`🔄 MSP-FTE App: Alternando perfil ${perfilId} para ${ativo ? 'ativo' : 'inativo'} na empresa ${empresaAtual.nome}`);
+    console.log(`🔍 MSP-FTE App: Perfis da empresa atual:`, empresaAtual.perfis.map(p => ({ id: p.id, perfil: p.perfil, ativo: p.ativo })));
+    
     setAppState(prev => ({
       ...prev,
-      empresas: prev.empresas.map(empresa => 
-        empresa.id === prev.empresaAtualId ? {
-          ...empresa,
-          perfis: empresa.perfis.map(p => p.id === perfilId ? { ...p, ativo } : p)
-        } : empresa
-      ),
+      empresas: prev.empresas.map(empresa => {
+        if (empresa.id === prev.empresaAtualId) {
+          const perfisAtualizados = empresa.perfis.map(p => {
+            if (p.id === perfilId) {
+              console.log(`✅ MSP-FTE App: Perfil ${p.id} (${p.perfil}) alterado de ${p.ativo} para ${ativo}`);
+              return { ...p, ativo };
+            }
+            return p;
+          });
+          return {
+            ...empresa,
+            perfis: perfisAtualizados
+          };
+        }
+        return empresa;
+      }),
       versaoCalculos: prev.versaoCalculos + 1
     }));
   }, [empresaAtual]);
@@ -526,11 +568,45 @@ export const MSPApp: React.FC = () => {
     });
   };
 
+  // === HANDLERS DE EMPRESA ===
+  const handleSalvarEmpresa = (empresaAtualizada: Empresa) => {
+    console.log(`🏢 MSP-FTE App: Salvando empresa ${empresaAtualizada.nome}`);
+    
+    setAppState(prev => ({
+      ...prev,
+      empresas: prev.empresas.map(empresa => 
+        empresa.id === prev.empresaAtualId ? empresaAtualizada : empresa
+      ),
+      versaoCalculos: prev.versaoCalculos + 1
+    }));
+
+    toast({
+      title: "✅ Empresa atualizada",
+      description: `Dados da empresa "${empresaAtualizada.nome}" foram salvos com sucesso.`,
+    });
+  };
+
   // === FECHAR MODAIS ===
   const handleFecharModal = (tipo: keyof ModalState) => {
     setModals(prev => ({
       ...prev,
       [tipo]: { aberto: false }
+    }));
+  };
+
+  // === ABRIR TIMELINE ===
+  const handleAbrirTimeline = () => {
+    setModals(prev => ({
+      ...prev,
+      timeline: { aberto: true }
+    }));
+  };
+
+  // === ABRIR OUTRAS DESPESAS ===
+  const handleAbrirOutrasDespesas = () => {
+    setModals(prev => ({
+      ...prev,
+      outrasDespesas: { aberto: true }
     }));
   };
 
@@ -645,7 +721,11 @@ export const MSPApp: React.FC = () => {
             custosCalculados={custosCalculados}
             planilhas={empresaAtual.planilhasInternas}
             variaveisGlobais={appState.variaveisGlobais}
+            empresaAtual={empresaAtual}
             onSalvarVariaveis={handleSalvarVariaveis}
+            onSalvarEmpresa={handleSalvarEmpresa}
+            onAbrirTimeline={handleAbrirTimeline}
+            onAbrirOutrasDespesas={handleAbrirOutrasDespesas}
           />
         );
         
@@ -656,24 +736,22 @@ export const MSPApp: React.FC = () => {
             custosCalculados={custosCalculados}
             empresaNome={empresaAtual.nome}
             planilhas={empresaAtual.planilhasInternas}
+            variaveisGlobais={appState.variaveisGlobais}
+            empresaAtual={empresaAtual}
           />
         );
       case 'global':
-        // Consolidado Global: soma todas as empresas
-        const todasEmpresas = appState.empresas;
-        const totalPorEmpresa = todasEmpresas.map(emp => {
-          const custos: number = (emp.perfis || []).reduce((acc, p) => {
-            const calc = calcularCustoPerfil(p, emp.planilhasInternas || {}, appState.variaveisGlobais);
-            return acc + (calc?.custoTotal || 0);
-          }, 0);
-          const ftes = (emp.perfis || []).reduce((a, p) => a + (p.ativo ? p.ftes : 0), 0);
-          return { id: emp.id, nome: emp.nome, total: custos, ftes };
-        });
+        // Consolidado Global: usa custosGlobais calculados com useMemo
+        console.log(`🌍 MSP-FTE: Renderizando aba Global com ${custosGlobais.length} empresas`);
+        console.log(`📊 MSP-FTE: Dados para exibição:`, custosGlobais.map(e => ({ id: e.id, nome: e.nome, total: e.total, ftes: e.ftes })));
+        
         return (
           <div className="space-y-6">
-            <h2 className="heading-lg">Consolidado Global</h2>
+            <div className="flex justify-between items-center">
+              <h2 className="heading-lg">Consolidado Global</h2>
+            </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {totalPorEmpresa.map(e => (
+              {custosGlobais.map(e => (
                 <div key={e.id} className="p-4 rounded border border-border">
                   <div className="font-semibold">{e.nome}</div>
                   <div className="text-sm text-muted-foreground">FTEs: {e.ftes.toFixed(1)}</div>
@@ -717,12 +795,23 @@ export const MSPApp: React.FC = () => {
           if (empresaId === '::clone') {
             const atual = appState.empresas.find(e => e.id === appState.empresaAtualId);
             if (!atual) return;
+            
+            console.log(`🔄 MSP-FTE App: Clonando empresa ${atual.nome} com ${atual.perfis.length} perfis`);
+            console.log(`🔍 MSP-FTE App: Perfis originais:`, atual.perfis.map(p => ({ id: p.id, perfil: p.perfil, ativo: p.ativo })));
+            
             const clone: Empresa = {
               id: `empresa-${Date.now()}`,
               nome: `${atual.nome} (Cópia)`,
               planilhasInternas: JSON.parse(JSON.stringify(atual.planilhasInternas || {})),
-              perfis: (atual.perfis || []).map(p => ({ ...p, id: `${p.id}-copia-${Date.now()}` }))
+              perfis: (atual.perfis || []).map(p => {
+                const novoId = `${p.id}-copia-${Date.now()}`;
+                console.log(`🔄 MSP-FTE App: Clonando perfil ${p.id} -> ${novoId}`);
+                return { ...p, id: novoId };
+              })
             } as any;
+            
+            console.log(`✅ MSP-FTE App: Empresa clonada com ${clone.perfis.length} perfis:`, clone.perfis.map(p => ({ id: p.id, perfil: p.perfil, ativo: p.ativo })));
+            
             setAppState(prev => ({
               ...prev,
               empresas: [...prev.empresas, clone],
@@ -785,13 +874,17 @@ export const MSPApp: React.FC = () => {
             try {
               const parsed = JSON.parse(text);
               if (!parsed?.empresa) throw new Error('Formato inválido');
+              
+              // Migrar dados para garantir compatibilidade
+              const migratedData = migrateBackupData(parsed);
+              
               setAppState(prev => ({
                 ...prev,
-                empresas: prev.empresas.some(e => e.id === parsed.empresa.id)
-                  ? prev.empresas.map(e => e.id === parsed.empresa.id ? parsed.empresa : e)
-                  : [...prev.empresas, parsed.empresa],
-                empresaAtualId: parsed.empresa.id,
-                variaveisGlobais: parsed.variaveisGlobais || prev.variaveisGlobais,
+                empresas: prev.empresas.some(e => e.id === migratedData.empresa.id)
+                  ? prev.empresas.map(e => e.id === migratedData.empresa.id ? migratedData.empresa : e)
+                  : [...prev.empresas, migratedData.empresa],
+                empresaAtualId: migratedData.empresa.id,
+                variaveisGlobais: migratedData.variaveisGlobais || prev.variaveisGlobais,
                 versaoCalculos: prev.versaoCalculos + 1
               }));
               toast({ title: 'Backup restaurado', description: 'Empresa importada com sucesso.' });
@@ -825,7 +918,11 @@ export const MSPApp: React.FC = () => {
             try {
               const parsed = JSON.parse(text);
               if (!parsed?.appState) throw new Error('Formato inválido');
-              setAppState(parsed.appState as any);
+              
+              // Migrar dados para garantir compatibilidade
+              const migratedData = migrateBackupData(parsed);
+              
+              setAppState(migratedData.appState as any);
               toast({ title: 'Backup global restaurado', description: 'Todas as empresas foram carregadas.' });
             } catch {
               toast({ title: 'Backup inválido', description: 'JSON não reconhecido.', variant: 'destructive' });
@@ -833,7 +930,6 @@ export const MSPApp: React.FC = () => {
           };
           input.click();
         }}
-        onResetarDados={handleResetarDados}
         planilhas={empresaAtual?.planilhasInternas}
         variaveisGlobais={appState.variaveisGlobais}
       />
@@ -862,6 +958,30 @@ export const MSPApp: React.FC = () => {
         planilha={modals.encargos.planilhaKey ? empresaAtual?.planilhasInternas[modals.encargos.planilhaKey] : undefined}
         planilhaKey={modals.encargos.planilhaKey}
         onSalvar={handleSalvarPlanilha}
+      />
+
+      <TimelineModal
+        aberto={modals.timeline.aberto}
+        onClose={() => handleFecharModal('timeline')}
+        valorContrato={appState.variaveisGlobais.valorContrato || 0}
+        custoTotal={Object.values(custosCalculados).reduce((total, custo) => total + custo.custoTotal, 0)}
+        onSalvarDespesas={(despesas) => {
+          const novaEmpresa = {
+            ...empresaAtual!,
+            despesasMensais: despesas
+          };
+          handleSalvarEmpresa(novaEmpresa);
+        }}
+        despesasExistentes={empresaAtual?.despesasMensais || []}
+      />
+
+      <OutrasDespesasModal
+        aberto={modals.outrasDespesas.aberto}
+        onClose={() => handleFecharModal('outrasDespesas')}
+        perfis={empresaAtual?.perfis || []}
+        planilhasInternas={empresaAtual?.planilhasInternas || {}}
+        variaveisGlobais={appState.variaveisGlobais}
+        custosCalculados={custosCalculados}
       />
       
       <Toaster />

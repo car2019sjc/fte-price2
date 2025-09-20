@@ -70,22 +70,23 @@ export const EncargosModal: React.FC<EncargosModalProps> = ({
 const formatCurrency = (value: number) => 
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 
-  // Base de cálculo: salário base + sobre aviso + horas extras + adicional noturno
+  // Base de cálculo: salário base + remuneração estratégica + sobre aviso + horas extras + adicional noturno
   const salarioBase = planilha?.salarioBase || 0;
+  const remuneracaoEstrategica = planilha?.remuneracaoEstrategica || 0;
   const sobreAviso = planilha?.sobreAvisoHoras ? (salarioBase / 220) * 0.30 * (planilha.sobreAvisoHoras || 0) : 0;
   const horasExtras = planilha?.horasExtrasHoras && planilha?.horasExtrasFator ? 
     (salarioBase / 220) * (1 + (planilha.horasExtrasFator / 100)) * (planilha.horasExtrasHoras || 0) : 0;
   const adicionalNoturno = planilha?.adicionalNoturnoHoras && planilha?.adicionalNoturnoDias && planilha?.adicionalNoturnoPercentual ?
     (salarioBase / 220) * (planilha.adicionalNoturnoPercentual / 100) * (planilha.adicionalNoturnoDias * planilha.adicionalNoturnoHoras) : 0;
   
-  const baseCalculo = salarioBase + sobreAviso + horasExtras + adicionalNoturno;
+  const baseCalculo = salarioBase + remuneracaoEstrategica + sobreAviso + horasExtras + adicionalNoturno;
 
   // Debug: Log quando a planilha mudar
   useEffect(() => {
     if (planilha && open) {
-      console.log(`🔍 EncargosModal: Planilha recebida - Salário: R$ ${salarioBase.toFixed(2)}, Base: R$ ${baseCalculo.toFixed(2)}`);
+      console.log(`🔍 EncargosModal: Planilha recebida - Salário: R$ ${salarioBase.toFixed(2)}, Rem. Estratégica: R$ ${remuneracaoEstrategica.toFixed(2)}, Base: R$ ${baseCalculo.toFixed(2)}`);
     }
-  }, [planilha, salarioBase, baseCalculo, open]);
+  }, [planilha, salarioBase, remuneracaoEstrategica, baseCalculo, open]);
 
   // Inicializar dados dos encargos
   useEffect(() => {
@@ -102,7 +103,7 @@ const formatCurrency = (value: number) =>
     // Este effect força o re-render quando a planilha muda
     // O useMemo do encargosCalculados já depende de baseCalculo
     console.log(`🔄 EncargosModal: Recalculando encargos - Base: R$ ${baseCalculo.toFixed(2)}`);
-  }, [planilha?.salarioBase, planilha?.sobreAvisoHoras, planilha?.horasExtrasHoras, planilha?.adicionalNoturnoHoras, baseCalculo]);
+  }, [planilha?.salarioBase, planilha?.remuneracaoEstrategica, planilha?.sobreAvisoHoras, planilha?.horasExtrasHoras, planilha?.adicionalNoturnoHoras, baseCalculo]);
 
   // Calcular encargos seguindo a estrutura da planilha exemplo
   const encargosCalculados = useMemo(() => {

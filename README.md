@@ -17,10 +17,16 @@ O **MSP-FTE Professional** é uma aplicação web avançada para cálculo e prec
 - **💰 Encargos Trabalhistas**: Modal detalhado para configuração de todos os encargos com fórmulas específicas
 - **📈 Margens e Lucros**: Cálculo automático de margens, lucros e comissões
 - **🌍 Multi-localidade**: Suporte para diferentes cidades e regiões
+- **🏢 Gestão Multi-empresa**: Dados separados por empresa com independência total
+- **📅 Faturamento Mensal**: Gestão detalhada de faturamento mês a mês por empresa
+- **💸 Despesas Mensais**: Timeline de despesas com formatação de moeda brasileira
+- **🌐 Visão Global**: Aba consolidada com dados de todas as empresas
+- **📊 Análise Detalhada**: Modal "Outras Despesas" com colunas separadas para Sobre Aviso e Adicional Noturno
 - **📋 Relatórios Executivos**: Resumos consolidados por localidade e tipo de perfil
-- **📤 Exportação Excel**: Geração de planilhas Excel com dados detalhados
+- **📤 Exportação Excel**: Geração de planilhas Excel com dados detalhados incluindo faturamento e despesas mensais
 - **💾 Persistência Local**: Armazenamento automático no localStorage
 - **🔄 Sincronização em Tempo Real**: Atualização instantânea de todos os cálculos
+- **🎨 Interface Aprimorada**: Perfis inativos destacados, formatação de moeda automática, botões padronizados
 
 ## 🚀 Tecnologias Utilizadas
 
@@ -167,15 +173,76 @@ Acesse a aba **"Variáveis Globais"** para configurar:
 - Custos totais por localidade
 - Análise comparativa regional
 
-### 6. Relatórios Consolidados
+### 6. Gestão de Faturamento e Despesas Mensais
 
-#### Exportação Excel
+#### Faturamento Mensal
+1. Acesse a aba **"Resumo"**
+2. Clique em **"Gerenciar Faturamento"**
+3. Configure valores mensais:
+   - Formatação automática em moeda brasileira
+   - Salvamento manual (botão "Salvar Timeline")
+   - Visualização de totais e margens
+
+#### Despesas Mensais
+1. Na aba **"Resumo"**, clique em **"Timeline de Despesas Mensais"**
+2. Configure despesas por mês:
+   - Formatação automática (R$ 391.744,35)
+   - Campos com cor amarela para melhor visibilidade
+   - Gráfico de barras para visualização
+   - Cálculo automático de percentuais
+
+### 7. Aba Global - Visão Consolidada
+
+#### Visão Geral de Todas as Empresas
+1. Acesse a aba **"Global"**
+2. Visualize:
+   - Total de FTEs por empresa
+   - Custos totais por empresa
+   - Perfis ativos independentes
+   - Cálculos separados por empresa
+
+#### Independência de Dados
+- Cada empresa mantém seus próprios dados
+- Perfis ativos/inativos são independentes
+- Faturamento e despesas específicos por empresa
+- Backup/restore por empresa
+
+### 8. Modal "Outras Despesas - Análise Detalhada"
+
+#### Resumo Geral
+- Total FTEs e perfis ativos
+- Cartões individuais para cada categoria:
+  - **Sobre Aviso**: Valores específicos
+  - **Adicional Noturno**: Valores específicos
+  - **Horas Extras**: Valores totais
+  - **Lucro, Account, Gerente**: Comissões
+  - **Despesas Administrativas**: Custos operacionais
+  - **Ajustes Comerciais**: Fatores de ajuste
+
+#### Detalhamento por Perfil
+- Grid com 9 colunas organizadas:
+  1. Horas Extras
+  2. Sobre Aviso
+  3. Adicional Noturno
+  4. Lucro
+  5. Account
+  6. Gerente
+  7. Desp. Adm
+  8. Ajustes Comerciais
+- Valores individuais multiplicados por FTEs
+- Cores distintas para cada categoria
+
+### 9. Relatórios Consolidados
+
+#### Exportação Excel Aprimorada
 1. Acesse a aba **"Consolidado"**
 2. Clique em **"Exportar Excel"**
 3. O arquivo será gerado com:
    - Resumo executivo
    - Distribuição por localidade
    - Análise por tipo de perfil
+   - **Novo**: Planilha "Despesas Mensais"
+   - **Novo**: Planilha "Faturamento Mensal"
    - Dados detalhados por perfil
 
 ## 🔧 Funcionalidades Avançadas
@@ -241,6 +308,13 @@ Margem = (Lucro Total ÷ Valor do Contrato) × 100
 - **Validações**: Feedback imediato de erros
 - **Cálculos em Tempo Real**: Atualização instantânea
 
+### Melhorias de Interface (v2.0)
+- **Perfis Inativos**: Destacados com fundo laranja e borda mais grossa
+- **Formatação de Moeda**: Campos de entrada com formatação automática em tempo real
+- **Botões Padronizados**: Header com estilo consistente entre todos os botões
+- **Cores Organizadas**: Sistema de cores hierárquico para diferentes tipos de dados
+- **Grid Responsivo**: Layout adaptável para diferentes tamanhos de tela
+
 ## 🔒 Segurança e Dados
 
 ### Armazenamento Local
@@ -270,7 +344,7 @@ npm run preview
 Crie um arquivo `.env` para configurações específicas:
 ```env
 VITE_APP_TITLE=MSP-FTE Professional
-VITE_APP_VERSION=1.0.0
+VITE_APP_VERSION=2.0.0
 ```
 
 ## 🐛 Troubleshooting
@@ -292,12 +366,43 @@ VITE_APP_VERSION=1.0.0
 - Reduza a quantidade de perfis ativos
 - Use o botão de recálculo para otimizar
 
+#### Problemas com Faturamento/Despesas Mensais
+- Verifique se está na empresa correta
+- Confirme que os dados estão sendo salvos manualmente
+- Use o botão "Salvar Timeline" após fazer alterações
+- Verifique o console para logs de debug
+
+#### Problemas na Aba Global
+- Confirme que os perfis estão ativos na empresa correta
+- Verifique se os cálculos estão sendo processados independentemente
+- Use os logs de debug para verificar quais perfis estão sendo incluídos
+
+#### Problemas no Modal "Outras Despesas"
+- Verifique se os perfis não começam com "Cópia" (são automaticamente filtrados)
+- Confirme que os perfis têm custos calculados
+- Use os logs de debug para verificar valores de adicional noturno e sobre aviso
+
 ### Logs de Debug
 - Abra o Console do navegador (F12)
 - Logs detalhados são exibidos para cálculos
 - Verifique erros de JavaScript
+- **Novo**: Logs específicos para faturamento, despesas e análise detalhada
+- **Novo**: Debug de perfis específicos e filtragem
 
 ## 📝 Changelog
+
+### v2.0.0 (2024) - Atualização Major
+- ✅ **Separação de dados por empresa**: Faturamento e despesas mensais agora são específicos por empresa
+- ✅ **Modal de Faturamento Mensal**: Gestão detalhada de faturamento mês a mês
+- ✅ **Modal de Despesas Mensais**: Timeline de despesas com formatação de moeda brasileira
+- ✅ **Sistema de backup aprimorado**: Inclui dados específicos por empresa
+- ✅ **Aba Global consolidada**: Visão geral de todas as empresas com cálculos independentes
+- ✅ **Modal "Outras Despesas"**: Análise detalhada com colunas separadas para Sobre Aviso e Adicional Noturno
+- ✅ **Correções de cálculos**: Ajustes comerciais e despesas administrativas corrigidos
+- ✅ **Interface aprimorada**: Perfis inativos destacados em laranja, botões padronizados
+- ✅ **Formatação de moeda**: Campos de entrada com formatação automática em tempo real
+- ✅ **Logs de debug**: Sistema de debug aprimorado para troubleshooting
+- ✅ **Performance otimizada**: Cálculos desnecessários removidos do Navigation
 
 ### v1.0.0 (2024)
 - ✅ Sistema completo de precificação

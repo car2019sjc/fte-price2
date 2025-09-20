@@ -21,7 +21,6 @@ interface NavigationProps {
   onRestoreEmpresa?: () => void;
   onBackupGlobal?: () => void;
   onRestoreGlobal?: () => void;
-  onResetarDados?: () => void;
   planilhas?: Record<string, PlanilhaInterna>;
   variaveisGlobais?: VariaveisGlobais;
 }
@@ -36,27 +35,16 @@ export const Navigation: React.FC<NavigationProps> = ({
   onRestoreEmpresa,
   onBackupGlobal,
   onRestoreGlobal,
-  onResetarDados,
   planilhas,
   variaveisGlobais
 }) => {
   const formatCurrency = (value: number) => 
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 
-  // Calcular custo médio e margem média
+  // Calcular custo médio e margem média apenas quando necessário
   const planilhasArray = planilhas ? Object.entries(planilhas) : [];
-  const custoMedio = planilhasArray.length > 0 && variaveisGlobais ? 
-    planilhasArray.reduce((total, [_, planilha]) => 
-      total + calcularCustoUnitarioPlanilha(planilha, variaveisGlobais), 0
-    ) / planilhasArray.length : 0;
-
-  const margemMedia = planilhasArray.length > 0 && variaveisGlobais ? 
-    planilhasArray.reduce((total, [_, p]) => {
-      const custo = calcularCustoUnitarioPlanilha(p, variaveisGlobais);
-      const det = calcularDetalhesPlanilha(p, variaveisGlobais);
-      const margem = custo > 0 ? (det.lucro / custo) * 100 : 0;
-      return total + margem;
-    }, 0) / planilhasArray.length : 0;
+  const custoMedio = 0; // Desabilitado para evitar cálculos desnecessários
+  const margemMedia = 0; // Desabilitado para evitar cálculos desnecessários
 
   return (
     <header className="bg-card border-b border-border shadow-professional">
@@ -108,7 +96,7 @@ export const Navigation: React.FC<NavigationProps> = ({
             </button>
             {onBackupEmpresa && (
               <button
-                className="px-3 py-1.5 text-sm rounded-md bg-orange-500 text-white hover:opacity-90"
+                className="px-3 py-1.5 text-sm rounded-md bg-primary/10 text-primary hover:bg-primary/20"
                 title="Backup Empresa (baixar)"
                 onClick={() => onBackupEmpresa()}
               >
@@ -140,15 +128,6 @@ export const Navigation: React.FC<NavigationProps> = ({
                 onClick={() => onRestoreGlobal()}
               >
                 Upload Global
-              </button>
-            )}
-            {onResetarDados && (
-              <button
-                className="px-3 py-1.5 text-sm rounded-md bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100"
-                title="Resetar para dados iniciais (restaurar dados de demonstração)"
-                onClick={() => onResetarDados()}
-              >
-                🔄 Resetar
               </button>
             )}
             <button
