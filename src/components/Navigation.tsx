@@ -60,9 +60,12 @@ export const Navigation: React.FC<NavigationProps> = ({
         
         if (custoUnitario > 0) {
           totalCusto += custoUnitario;
-          // Calcular margem: (valorFinal - custoTotal) / custoTotal * 100
-          const margem = detalhes.custoTotal > 0 
-            ? ((detalhes.valorFinal - detalhes.custoTotal) / detalhes.custoTotal) * 100 
+          
+          // Calcular margem: (valorFinal - custoBase) / custoBase * 100
+          // Onde custoBase = salário + encargos + benefícios + despesas adm (sem lucro/comissões)
+          const custoBase = detalhes.salarioComAdicionais + detalhes.encargos + detalhes.beneficios + detalhes.despesasAdm;
+          const margem = custoBase > 0 
+            ? ((detalhes.valorFinal - custoBase) / custoBase) * 100 
             : 0;
           totalMargem += margem;
           planilhasValidas++;
