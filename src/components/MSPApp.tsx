@@ -932,6 +932,7 @@ export const MSPApp: React.FC = () => {
         }}
         planilhas={empresaAtual?.planilhasInternas}
         variaveisGlobais={appState.variaveisGlobais}
+        perfis={empresaAtual?.perfis}
       />
 
       {/* Main Content */}

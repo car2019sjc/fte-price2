@@ -23,6 +23,7 @@ interface NavigationProps {
   onRestoreGlobal?: () => void;
   planilhas?: Record<string, PlanilhaInterna>;
   variaveisGlobais?: VariaveisGlobais;
+  perfis?: any[]; // Perfis da empresa atual para cálculo de FTEs
 }
 
 export const Navigation: React.FC<NavigationProps> = ({
@@ -36,7 +37,8 @@ export const Navigation: React.FC<NavigationProps> = ({
   onBackupGlobal,
   onRestoreGlobal,
   planilhas,
-  variaveisGlobais
+  variaveisGlobais,
+  perfis
 }) => {
   const formatCurrency = (value: number) => 
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
@@ -50,24 +52,15 @@ export const Navigation: React.FC<NavigationProps> = ({
     }
 
     let totalCusto = 0;
-    let totalMargem = 0;
     let planilhasValidas = 0;
 
+    // Calcular custo médio das planilhas
     planilhasArray.forEach(([id, planilha]) => {
       try {
         const custoUnitario = calcularCustoUnitarioPlanilha(planilha, variaveisGlobais);
-        const detalhes = calcularDetalhesPlanilha(planilha, variaveisGlobais);
         
         if (custoUnitario > 0) {
           totalCusto += custoUnitario;
-          
-          // Calcular margem: (valorFinal - custoBase) / custoBase * 100
-          // Onde custoBase = salário + encargos + benefícios + despesas adm (sem lucro/comissões)
-          const custoBase = detalhes.salarioComAdicionais + detalhes.encargos + detalhes.beneficios + detalhes.despesasAdm;
-          const margem = custoBase > 0 
-            ? ((detalhes.valorFinal - custoBase) / custoBase) * 100 
-            : 0;
-          totalMargem += margem;
           planilhasValidas++;
         }
       } catch (error) {
@@ -75,11 +68,31 @@ export const Navigation: React.FC<NavigationProps> = ({
       }
     });
 
+    // Calcular margem média: Lucro Total / FTEs da empresa
+    let lucroTotal = 0;
+    let totalFTEs = 0;
+
+    if (perfis && perfis.length > 0) {
+      perfis.forEach(perfil => {
+        if (perfil.ativo && perfil.planilhaId && planilhas[perfil.planilhaId]) {
+          try {
+            const detalhes = calcularDetalhesPlanilha(planilhas[perfil.planilhaId], variaveisGlobais);
+            const ftes = perfil.ftes || 0;
+            
+            lucroTotal += detalhes.lucro * ftes;
+            totalFTEs += ftes;
+          } catch (error) {
+            console.warn(`⚠️ Navigation: Erro ao calcular perfil ${perfil.id}:`, error);
+          }
+        }
+      });
+    }
+
     return {
       custoMedio: planilhasValidas > 0 ? totalCusto / planilhasValidas : 0,
-      margemMedia: planilhasValidas > 0 ? totalMargem / planilhasValidas : 0
+      margemMedia: totalFTEs > 0 ? lucroTotal / totalFTEs : 0
     };
-  }, [planilhas, variaveisGlobais, planilhasArray.length]);
+  }, [planilhas, variaveisGlobais, planilhasArray.length, perfis]);
 
   return (
     <header className="bg-card border-b border-border shadow-professional">
