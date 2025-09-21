@@ -113,7 +113,6 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
                     <TableHead className="text-right w-28 px-2">Faturamento</TableHead>
                     <TableHead className="text-right w-24 px-2">Despesas</TableHead>
                     <TableHead className="text-right w-24 px-2">Diferença</TableHead>
-                    <TableHead className="text-right w-24 px-2">Margem</TableHead>
                     <TableHead className="text-right w-20 px-2">% Margem</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -134,11 +133,6 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
                       <TableCell className="text-right px-2">
                         <span className={`font-semibold ${dado.diferenca >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                           {dado.diferenca !== 0 ? formatCurrency(dado.diferenca) : '-'}
-                        </span>
-                      </TableCell>
-                      <TableCell className="text-right px-2">
-                        <span className={`font-semibold ${dado.margem >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                          {dado.margem !== 0 ? formatCurrency(dado.margem) : '-'}
                         </span>
                       </TableCell>
                       <TableCell className="text-right px-2">
