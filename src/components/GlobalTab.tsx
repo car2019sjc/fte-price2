@@ -3,7 +3,8 @@
 import React, { useMemo } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Building2, TrendingUp, TrendingDown, DollarSign } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Building2, TrendingUp, TrendingDown, DollarSign, BarChart3, Calendar, Target, Zap } from 'lucide-react';
 import { Empresa } from '../types';
 
 interface GlobalTabProps {
@@ -91,52 +92,110 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
   }, [dadosMensais]);
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h2 className="heading-lg">Consolidado Global - Análise Mensal</h2>
+    <div className="space-y-8">
+      {/* Header Profissional */}
+      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-primary/10 via-primary/5 to-accent/10 p-8 border border-primary/20">
+        <div className="absolute inset-0 bg-grid-pattern opacity-5"></div>
+        <div className="relative">
+          <div className="flex items-center gap-4 mb-4">
+            <div className="p-3 rounded-xl bg-primary/20 backdrop-blur-sm">
+              <BarChart3 className="h-8 w-8 text-primary" />
+            </div>
+            <div>
+              <h1 className="text-3xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
+                Consolidado Global
+              </h1>
+              <p className="text-muted-foreground text-lg">Análise Mensal Detalhada</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-6 text-sm text-muted-foreground">
+            <div className="flex items-center gap-2">
+              <Calendar className="h-4 w-4" />
+              <span>Análise por Período</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Target className="h-4 w-4" />
+              <span>Margem de Lucro</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <Zap className="h-4 w-4" />
+              <span>Performance Financeira</span>
+            </div>
+          </div>
+        </div>
       </div>
 
-      {Object.entries(dadosPorEmpresa).map(([empresaId, dadosEmpresa]) => (
-        <Card key={empresaId} className="shadow-professional">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-primary">
-              <Building2 className="h-5 w-5" />
-              {dadosEmpresa[0]?.empresaNome}
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="overflow-x-auto">
+      {Object.entries(dadosPorEmpresa).map(([empresaId, dadosEmpresa]) => {
+        // Calcular estatísticas da empresa
+        const totalFaturamento = dadosEmpresa.reduce((sum, d) => sum + d.faturamento, 0);
+        const totalDespesas = dadosEmpresa.reduce((sum, d) => sum + d.despesas, 0);
+        const totalDiferenca = totalFaturamento - totalDespesas;
+        const margemMedia = totalFaturamento > 0 ? (totalDiferenca / totalFaturamento) * 100 : 0;
+        const mesesComDados = dadosEmpresa.filter(d => d.faturamento > 0 || d.despesas > 0).length;
+
+        return (
+          <Card key={empresaId} className="shadow-professional border-0 bg-gradient-to-br from-card to-card/50 backdrop-blur-sm">
+            <CardHeader className="pb-4">
+              <div className="flex items-center justify-between">
+                <CardTitle className="flex items-center gap-3 text-2xl">
+                  <div className="p-2 rounded-lg bg-primary/10">
+                    <Building2 className="h-6 w-6 text-primary" />
+                  </div>
+                  <span className="bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
+                    {dadosEmpresa[0]?.empresaNome}
+                  </span>
+                </CardTitle>
+                <div className="flex gap-2">
+                  <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
+                    {mesesComDados} meses ativos
+                  </Badge>
+                  <Badge variant={margemMedia >= 0 ? "default" : "destructive"} className="font-semibold">
+                    {margemMedia >= 0 ? '+' : ''}{margemMedia.toFixed(1)}% margem
+                  </Badge>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="pt-0">
+            <div className="overflow-x-auto rounded-lg border border-border/50">
               <Table className="table-fixed">
                 <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-20 px-2">Mês</TableHead>
-                    <TableHead className="text-right w-28 px-2">Faturamento</TableHead>
-                    <TableHead className="text-right w-24 px-2">Despesas</TableHead>
-                    <TableHead className="text-right w-24 px-2">Diferença</TableHead>
-                    <TableHead className="text-right w-20 px-2">% Margem</TableHead>
+                  <TableRow className="bg-muted/30 hover:bg-muted/30">
+                    <TableHead className="w-20 px-4 py-3 font-semibold text-foreground">Mês</TableHead>
+                    <TableHead className="text-right w-28 px-4 py-3 font-semibold text-foreground">Faturamento</TableHead>
+                    <TableHead className="text-right w-24 px-4 py-3 font-semibold text-foreground">Despesas</TableHead>
+                    <TableHead className="text-right w-24 px-4 py-3 font-semibold text-foreground">Diferença</TableHead>
+                    <TableHead className="text-right w-20 px-4 py-3 font-semibold text-foreground">% Margem</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {dadosEmpresa.map((dado) => (
-                    <TableRow key={`${dado.empresaId}-${dado.mes}`}>
-                      <TableCell className="font-medium px-2">{dado.nomeMes}</TableCell>
-                      <TableCell className="text-right px-2">
-                        <span className={dado.faturamento > 0 ? 'text-green-600 font-semibold' : 'text-muted-foreground'}>
+                  {dadosEmpresa.map((dado, index) => (
+                    <TableRow 
+                      key={`${dado.empresaId}-${dado.mes}`}
+                      className={`hover:bg-muted/50 transition-colors ${index % 2 === 0 ? 'bg-background' : 'bg-muted/20'}`}
+                    >
+                      <TableCell className="font-medium px-4 py-3">
+                        <div className="flex items-center gap-2">
+                          <div className="w-2 h-2 rounded-full bg-primary/60"></div>
+                          <span className="text-sm font-semibold">{dado.nomeMes}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right px-4 py-3">
+                        <span className={`font-semibold text-sm ${dado.faturamento > 0 ? 'text-green-600 dark:text-green-400' : 'text-muted-foreground'}`}>
                           {dado.faturamento > 0 ? formatCurrency(dado.faturamento) : '-'}
                         </span>
                       </TableCell>
-                      <TableCell className="text-right px-2">
-                        <span className={dado.despesas > 0 ? 'text-red-600 font-semibold' : 'text-muted-foreground'}>
+                      <TableCell className="text-right px-4 py-3">
+                        <span className={`font-semibold text-sm ${dado.despesas > 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'}`}>
                           {dado.despesas > 0 ? formatCurrency(dado.despesas) : '-'}
                         </span>
                       </TableCell>
-                      <TableCell className="text-right px-2">
-                        <span className={`font-semibold ${dado.diferenca >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                      <TableCell className="text-right px-4 py-3">
+                        <span className={`font-semibold text-sm ${dado.diferenca >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                           {dado.diferenca !== 0 ? formatCurrency(dado.diferenca) : '-'}
                         </span>
                       </TableCell>
-                      <TableCell className="text-right px-2">
-                        <span className={`font-semibold flex items-center justify-end gap-1 ${dado.percentualMargem >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                      <TableCell className="text-right px-4 py-3">
+                        <span className={`font-semibold text-sm flex items-center justify-end gap-1 ${dado.percentualMargem >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                           {dado.percentualMargem !== 0 ? (
                             <>
                               {dado.percentualMargem >= 0 ? (
@@ -156,15 +215,18 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
             </div>
           </CardContent>
         </Card>
-      ))}
+        );
+      })}
 
       {empresas.length === 0 && (
-        <Card className="shadow-professional">
-          <CardContent className="p-8 text-center">
-            <DollarSign className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-            <h3 className="text-lg font-semibold mb-2">Nenhuma empresa encontrada</h3>
-            <p className="text-muted-foreground">
-              Crie uma empresa para visualizar os dados mensais consolidados.
+        <Card className="shadow-professional border-0 bg-gradient-to-br from-muted/30 to-muted/10">
+          <CardContent className="p-12 text-center">
+            <div className="mx-auto w-20 h-20 rounded-full bg-muted/50 flex items-center justify-center mb-6">
+              <DollarSign className="h-10 w-10 text-muted-foreground" />
+            </div>
+            <h3 className="text-2xl font-bold mb-3 text-foreground">Nenhuma empresa encontrada</h3>
+            <p className="text-muted-foreground text-lg max-w-md mx-auto">
+              Crie uma empresa para visualizar os dados mensais consolidados e análises detalhadas.
             </p>
           </CardContent>
         </Card>
