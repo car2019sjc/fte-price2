@@ -29,7 +29,12 @@ const MESES = [
 
 export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
   const formatCurrency = (value: number) => 
-    new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
+    new Intl.NumberFormat('pt-BR', { 
+      style: 'currency', 
+      currency: 'BRL',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0
+    }).format(value);
 
   const formatPercent = (value: number) => 
     `${value.toFixed(1)}%`;
@@ -101,42 +106,42 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
           </CardHeader>
           <CardContent>
             <div className="overflow-x-auto">
-              <Table>
+              <Table className="table-fixed">
                 <TableHeader>
                   <TableRow>
-                    <TableHead className="w-24">Mês</TableHead>
-                    <TableHead className="text-right">Faturamento</TableHead>
-                    <TableHead className="text-right">Despesas</TableHead>
-                    <TableHead className="text-right">Diferença</TableHead>
-                    <TableHead className="text-right">Margem</TableHead>
-                    <TableHead className="text-right">% Margem</TableHead>
+                    <TableHead className="w-20 px-2">Mês</TableHead>
+                    <TableHead className="text-right w-28 px-2">Faturamento</TableHead>
+                    <TableHead className="text-right w-24 px-2">Despesas</TableHead>
+                    <TableHead className="text-right w-24 px-2">Diferença</TableHead>
+                    <TableHead className="text-right w-24 px-2">Margem</TableHead>
+                    <TableHead className="text-right w-20 px-2">% Margem</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {dadosEmpresa.map((dado) => (
                     <TableRow key={`${dado.empresaId}-${dado.mes}`}>
-                      <TableCell className="font-medium">{dado.nomeMes}</TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="font-medium px-2">{dado.nomeMes}</TableCell>
+                      <TableCell className="text-right px-2">
                         <span className={dado.faturamento > 0 ? 'text-green-600 font-semibold' : 'text-muted-foreground'}>
                           {dado.faturamento > 0 ? formatCurrency(dado.faturamento) : '-'}
                         </span>
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right px-2">
                         <span className={dado.despesas > 0 ? 'text-red-600 font-semibold' : 'text-muted-foreground'}>
                           {dado.despesas > 0 ? formatCurrency(dado.despesas) : '-'}
                         </span>
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right px-2">
                         <span className={`font-semibold ${dado.diferenca >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                           {dado.diferenca !== 0 ? formatCurrency(dado.diferenca) : '-'}
                         </span>
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right px-2">
                         <span className={`font-semibold ${dado.margem >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                           {dado.margem !== 0 ? formatCurrency(dado.margem) : '-'}
                         </span>
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-right px-2">
                         <span className={`font-semibold flex items-center justify-end gap-1 ${dado.percentualMargem >= 0 ? 'text-green-600' : 'text-red-600'}`}>
                           {dado.percentualMargem !== 0 ? (
                             <>
