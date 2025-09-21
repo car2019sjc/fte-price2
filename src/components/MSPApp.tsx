@@ -25,6 +25,7 @@ import { PerfisTab } from './PerfisTab';
 import { VariaveisTab } from './VariaveisTab';
 import { ResumoTab } from './ResumoTab';
 import { ConsolidadoTab } from './ConsolidadoTab';
+import { GlobalTab } from './GlobalTab';
 import { PlanilhaModal } from './PlanilhaModal';
 import { EncargosModal } from './EncargosModal';
 import { TimelineModal } from './TimelineModal';
@@ -741,25 +742,8 @@ export const MSPApp: React.FC = () => {
           />
         );
       case 'global':
-        // Consolidado Global: usa custosGlobais calculados com useMemo
-        console.log(`🌍 MSP-FTE: Renderizando aba Global com ${custosGlobais.length} empresas`);
-        console.log(`📊 MSP-FTE: Dados para exibição:`, custosGlobais.map(e => ({ id: e.id, nome: e.nome, total: e.total, ftes: e.ftes })));
-        
         return (
-          <div className="space-y-6">
-            <div className="flex justify-between items-center">
-              <h2 className="heading-lg">Consolidado Global</h2>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {custosGlobais.map(e => (
-                <div key={e.id} className="p-4 rounded border border-border">
-                  <div className="font-semibold">{e.nome}</div>
-                  <div className="text-sm text-muted-foreground">FTEs: {e.ftes.toFixed(1)}</div>
-                  <div className="text-lg font-bold">{new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(e.total)}</div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <GlobalTab empresas={appState.empresas} />
         );
         
       default:
