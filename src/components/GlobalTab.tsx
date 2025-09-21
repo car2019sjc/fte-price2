@@ -129,7 +129,7 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
               <BarChart3 className="h-8 w-8 text-primary" />
             </div>
             <div>
-              <h1 className="text-3xl font-bold bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
+              <h1 className="text-3xl font-bold text-foreground">
                 Consolidado Global
               </h1>
               <p className="text-muted-foreground text-lg">Análise Mensal Detalhada</p>
@@ -195,7 +195,7 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
                   <div className="p-2 rounded-lg bg-primary/10">
                     <Building2 className="h-6 w-6 text-primary" />
                   </div>
-                  <span className="bg-gradient-to-r from-primary to-accent bg-clip-text text-transparent">
+                  <span className="text-foreground">
                     {dadosEmpresa[0]?.empresaNome}
                   </span>
                   <Button
