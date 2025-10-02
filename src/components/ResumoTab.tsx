@@ -1,6 +1,6 @@
-// MSP-FTE Professional Resumo Tab Component
+// MSP-FTE Professional Financeiro Tab Component
 
-import React, { useState } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -22,7 +22,8 @@ import {
   ChevronRight
 } from 'lucide-react';
 import { Perfil, CustoCalculado, PlanilhaInterna, VariaveisGlobais, DespesaMensal, FaturamentoMensal, Empresa } from '../types';
-import TimelineExecutivo from './TimelineExecutivo';
+import { calcularCustoPerfil, calcularCustoUnitarioPlanilha } from '../utils/calculations';
+import TimelineExecutivoNovo from './TimelineExecutivoNovo';
 import { TimelineModal } from './TimelineModal';
 import FaturamentoModal from './FaturamentoModal';
 
@@ -36,6 +37,17 @@ interface ResumoTabProps {
   onSalvarEmpresa: (empresa: Empresa) => void;
   onAbrirTimeline?: () => void;
   onAbrirOutrasDespesas?: () => void;
+  custoTotalPorMes?: Record<number, number>;
+  custoBasePorMes?: Record<number, number>;
+  lucroPorMes?: Record<number, number>;
+  ajustesPorMes?: Record<number, number>;
+  mesReferencia?: number;
+  anoReferencia?: number; // ✨ NOVO
+  onMesChange?: (mes: number) => void;
+  // ✨ NOVO: Para calcular corretamente cada mês
+  ftesPorMes?: Record<number, number>;
+  perfisAtivosPorMes?: Record<number, number>;
+  valorVendaPorMes?: Record<number, number>;
 }
 
 export const ResumoTab: React.FC<ResumoTabProps> = ({
@@ -47,15 +59,40 @@ export const ResumoTab: React.FC<ResumoTabProps> = ({
   onSalvarVariaveis,
   onSalvarEmpresa,
   onAbrirTimeline,
-  onAbrirOutrasDespesas
+  onAbrirOutrasDespesas,
+  custoTotalPorMes,
+  custoBasePorMes: custoBasePorMesProp,
+  lucroPorMes: lucroPorMesProp,
+  ajustesPorMes: ajustesPorMesProp,
+  ftesPorMes: ftesPorMesProp,
+  perfisAtivosPorMes: perfisAtivosPorMesProp,
+  valorVendaPorMes: valorVendaPorMesProp,
+  mesReferencia = new Date().getMonth() + 1,
+  anoReferencia, // ✨ NOVO
+  onMesChange
 }) => {
+  console.log('📊 ResumoTab: Props recebidas:', {
+    custoTotalPorMes,
+    custoBasePorMesProp,
+    lucroPorMesProp,
+    ajustesPorMesProp,
+    ftesPorMesProp,
+    perfisAtivosPorMesProp,
+    valorVendaPorMesProp
+  });
+  const getPlanilhasDoMesInterno = useCallback((mes: number): Record<string, PlanilhaInterna> => {
+    // Usa as planilhas recebidas para o mês atual quando possível; como fallback, usa o prop planilhas
+    // Neste contexto não temos todas as cópias por mês, então o MSPApp envia os valores pré-calculados.
+    // Esta função existe apenas para cálculo do custo base por mês abaixo, reutilizando o prop planilhas.
+    return planilhas || {};
+  }, [planilhas]);
   const [valorContrato, setValorContrato] = useState<number>(variaveisGlobais.valorContrato || 0);
   const [editandoValorContrato, setEditandoValorContrato] = useState(false);
   const [timelineAberto, setTimelineAberto] = useState(false);
   const [faturamentoAberto, setFaturamentoAberto] = useState(false);
   const [perfisExpandidos, setPerfisExpandidos] = useState<string[]>([]);
-  const [resumoPerfilColapsado, setResumoPerfilColapsado] = useState(false);
-  const [resumoLocalidadeColapsado, setResumoLocalidadeColapsado] = useState(false);
+  const [resumoPerfilColapsado, setResumoPerfilColapsado] = useState(true);
+  const [resumoLocalidadeColapsado, setResumoLocalidadeColapsado] = useState(true);
 
   const formatCurrency = (value: number) => 
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
@@ -134,6 +171,110 @@ export const ResumoTab: React.FC<ResumoTabProps> = ({
     setResumoLocalidadeColapsado(prev => !prev);
   };
 
+  // ✨ NOVO: Preencher automaticamente faturamento quando planilhas/perfis mudam
+  useEffect(() => {
+    // Só preencher se houver planilhas configuradas
+    const planilhasArray = Object.values(planilhas || {});
+    if (planilhasArray.length === 0) return;
+
+    // Verificar se há alguma planilha com período configurado
+    const planilhaComProjeto = planilhasArray.find(p => 
+      p.projetoDuracaoMeses && p.projetoDuracaoMeses > 0 && 
+      p.projetoInicioMes && p.projetoInicioMes > 0
+    );
+
+    if (!planilhaComProjeto) return;
+
+    const inicioProjetoMes = planilhaComProjeto.projetoInicioMes!;
+    const inicioProjetoAno = planilhaComProjeto.projetoInicioAno || new Date().getFullYear();
+    const duracaoProjeto = planilhaComProjeto.projetoDuracaoMeses!;
+
+    const hoje = new Date();
+    const anoAtual = hoje.getFullYear();
+    const mesAtual = hoje.getMonth() + 1;
+
+    // Gerar faturamento para todos os meses do projeto
+    const faturamentoAtualizado: FaturamentoMensal[] = [];
+    const faturamentoExistente = empresaAtual.faturamentoMensal || [];
+
+    for (let i = 0; i < duracaoProjeto; i++) {
+      const mesAbsoluto = inicioProjetoMes + i;
+      const mes = ((mesAbsoluto - 1) % 12) + 1;
+      const ano = inicioProjetoAno + Math.floor((mesAbsoluto - 1) / 12);
+      const MESES = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
+      const nome = `${MESES[mes - 1]} ${ano}`;
+
+      // Verificar se já existe faturamento para este mesAbsoluto
+      const existente = faturamentoExistente.find(f => 
+        f.mesAbsoluto === mesAbsoluto || 
+        (f.mes === mes && f.ano === ano)
+      );
+
+      if (existente && existente.valor > 0) {
+        // Manter faturamento manual
+        faturamentoAtualizado.push(existente);
+      } else {
+        // Calcular valor de venda para este mês
+        const planilhasMes = getPlanilhasDoMesInterno(mes);
+        const valorVenda = (perfis || []).reduce((acc, p) => {
+          const ativoNoMes = (empresaAtual?.perfisAtivosMensais?.[mes]?.[p.id]) ?? p.ativo;
+          if (!ativoNoMes) return acc;
+          try {
+            const custoUnitarioFinal = calcularCustoUnitarioPlanilha(planilhasMes[p.planilhaInterna], variaveisGlobais) || 0;
+            return acc + (custoUnitarioFinal * p.ftes);
+          } catch {
+            return acc;
+          }
+        }, 0);
+
+        // ✅ NOVO: Sempre marcar como "Previsto" quando gerado automaticamente
+        // Só vira "Real" quando o usuário editar manualmente
+        faturamentoAtualizado.push({
+          mes,
+          ano,
+          mesAbsoluto,
+          nome,
+          valor: valorVenda,
+          observacoes: existente?.observacoes || `Previsto - Gerado automaticamente`
+        });
+      }
+    }
+
+    // Verificar se há diferenças significativas
+    const temDiferencas = faturamentoAtualizado.some((fatNovo, index) => {
+      const fatExistente = faturamentoExistente[index];
+      if (!fatExistente) return true; // Novo mês
+      if (Math.abs(fatNovo.valor - (fatExistente.valor || 0)) > 0.01) return true; // Valor mudou
+      return false;
+    });
+
+    // Verificar se o tamanho mudou (novo período de projeto)
+    const tamanhoMudou = faturamentoAtualizado.length !== faturamentoExistente.length;
+
+    if (temDiferencas || tamanhoMudou) {
+      console.log(`🤖 ResumoTab: Atualizando faturamento automaticamente`, {
+        mesesGerados: faturamentoAtualizado.length,
+        mesesExistentes: faturamentoExistente.length,
+        temDiferencas,
+        tamanhoMudou,
+        amostra: faturamentoAtualizado.slice(0, 3).map(f => ({ 
+          mes: f.mes, 
+          ano: f.ano, 
+          valor: f.valor.toFixed(2),
+          tipo: f.observacoes?.includes('Real') ? 'Real' : 'Previsto'
+        }))
+      });
+
+      const novaEmpresa = {
+        ...empresaAtual,
+        faturamentoMensal: faturamentoAtualizado
+      };
+      onSalvarEmpresa(novaEmpresa);
+    } else {
+      console.log('🔒 ResumoTab: Faturamento não mudou - mantendo dados existentes');
+    }
+  }, [planilhas, perfis, empresaAtual?.perfisAtivosMensais]);
+
   // Função para resolver o nome do perfil baseado na planilha
   const resolverNomePerfil = (perfil: Perfil) => {
     const planilha = planilhas[perfil.planilhaInterna];
@@ -185,7 +326,8 @@ export const ResumoTab: React.FC<ResumoTabProps> = ({
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Timeline Executivo */}
-      <TimelineExecutivo
+      
+      <TimelineExecutivoNovo
         totalFTEs={totalFTEs}
         perfisAtivos={perfisAtivos.length}
         custoMedioPorFTE={custoMedioPorFTE}
@@ -194,12 +336,133 @@ export const ResumoTab: React.FC<ResumoTabProps> = ({
         lucroTotal={lucroTotal}
         despesasMensais={despesasMensais}
         faturamentoMensal={empresaAtual.faturamentoMensal || []}
+        perfisAtivosLista={perfisAtivos}
+        custoTotalPorMes={custoTotalPorMes}
+        custoBasePorMes={custoBasePorMesProp || (() => {
+          // Fallback: recalcular se não foi passado
+          console.warn('⚠️ ResumoTab: custoBasePorMes não foi passado, recalculando localmente (pode estar incorreto para planilhas mensais)');
+          const mapa: Record<number, number> = {};
+          for (let m = 1; m <= 12; m++) {
+            const planilhasMes = getPlanilhasDoMesInterno(m);
+            const totalBase = (perfis || []).reduce((acc, p) => {
+              const ativoNoMes = (empresaAtual?.perfisAtivosMensais?.[m]?.[p.id]) ?? p.ativo;
+              if (!ativoNoMes) return acc;
+              try {
+                const calc = calcularCustoPerfil(p, planilhasMes || {}, variaveisGlobais);
+                const detalhes: any = calc?.detalhes || {};
+                const lucro = (detalhes.lucro || 0) * (p.ftes || 0);
+                const valorAdicional = detalhes.valorAdicional || 0;
+                const fatorAjuste = detalhes.fatorAjuste || 1;
+                const desconto = detalhes.desconto || 0;
+                const ajusteFator = (calc?.custoTotal || 0) * (fatorAjuste - 1);
+                const ajustesComerciais = (valorAdicional + ajusteFator + desconto) * (p.ftes || 0);
+                const base = (calc?.custoTotal || 0) - lucro - ajustesComerciais;
+                return acc + Math.max(base, 0);
+              } catch {
+                return acc;
+              }
+            }, 0);
+            mapa[m] = totalBase;
+          }
+          return mapa;
+        })()}
+        lucroPorMes={lucroPorMesProp || (() => {
+          // Fallback: recalcular se não foi passado
+          console.warn('⚠️ ResumoTab: lucroPorMes não foi passado, recalculando localmente (pode estar incorreto para planilhas mensais)');
+          const mapa: Record<number, number> = {};
+          for (let m = 1; m <= 12; m++) {
+            const planilhasMes = getPlanilhasDoMesInterno(m);
+            const total = (perfis || []).reduce((acc, p) => {
+              const ativoNoMes = (empresaAtual?.perfisAtivosMensais?.[m]?.[p.id]) ?? p.ativo;
+              if (!ativoNoMes) return acc;
+              try {
+                const calc = calcularCustoPerfil(p, planilhasMes || {}, variaveisGlobais);
+                const detalhes: any = calc?.detalhes || {};
+                return acc + (detalhes.lucro || 0) * (p.ftes || 0);
+              } catch { return acc; }
+            }, 0);
+            mapa[m] = total;
+          }
+          return mapa;
+        })()}
+        ajustesPorMes={ajustesPorMesProp || (() => {
+          // Fallback: recalcular se não foi passado
+          console.warn('⚠️ ResumoTab: ajustesPorMes não foi passado, recalculando localmente (pode estar incorreto para planilhas mensais)');
+          const mapa: Record<number, number> = {};
+          for (let m = 1; m <= 12; m++) {
+            const planilhasMes = getPlanilhasDoMesInterno(m);
+            const total = (perfis || []).reduce((acc, p) => {
+              const ativoNoMes = (empresaAtual?.perfisAtivosMensais?.[m]?.[p.id]) ?? p.ativo;
+              if (!ativoNoMes) return acc;
+              try {
+                const calc = calcularCustoPerfil(p, planilhasMes || {}, variaveisGlobais);
+                const detalhes: any = calc?.detalhes || {};
+                const valorAdicional = detalhes.valorAdicional || 0;
+                const fatorAjuste = detalhes.fatorAjuste || 1;
+                const desconto = detalhes.desconto || 0;
+                const ajusteFator = (calc?.custoTotal || 0) * (fatorAjuste - 1);
+                const ajustesComerciais = (valorAdicional + ajusteFator + desconto) * (p.ftes || 0);
+                return acc + ajustesComerciais;
+              } catch { return acc; }
+            }, 0);
+            mapa[m] = total;
+          }
+          return mapa;
+        })()}
+        ftesPorMes={ftesPorMesProp || (() => {
+          // Fallback: recalcular se não foi passado
+          console.warn('⚠️ ResumoTab: ftesPorMes não foi passado, recalculando localmente');
+          const mapa: Record<number, number> = {};
+          for (let m = 1; m <= 12; m++) {
+            mapa[m] = perfis
+              .filter(p => (empresaAtual?.perfisAtivosMensais?.[m]?.[p.id]) ?? p.ativo)
+              .reduce((acc, p) => acc + (p.ftes || 0), 0);
+          }
+          return mapa;
+        })()}
+        perfisAtivosPorMes={perfisAtivosPorMesProp || (() => {
+          // Fallback: recalcular se não foi passado
+          console.warn('⚠️ ResumoTab: perfisAtivosPorMes não foi passado, recalculando localmente');
+          const mapa: Record<number, number> = {};
+          for (let m = 1; m <= 12; m++) {
+            mapa[m] = perfis.filter(p => (empresaAtual?.perfisAtivosMensais?.[m]?.[p.id]) ?? p.ativo).length;
+          }
+          return mapa;
+        })()}
         onEditarValorContrato={() => setEditandoValorContrato(true)}
         onAbrirTimeline={handleAbrirTimeline}
         onAbrirFaturamento={handleAbrirFaturamento}
         onAbrirOutrasDespesas={onAbrirOutrasDespesas}
         onSalvarDespesas={handleSalvarDespesas}
         onSalvarFaturamento={handleSalvarFaturamento}
+        mesAtualProp={mesReferencia}
+        anoReferencia={anoReferencia}
+        onChangeMes={(novo) => {
+          if (onMesChange) onMesChange(novo);
+        }}
+        planilhasInternas={empresaAtual?.planilhasInternas || {}}
+        valorVendaPorMes={valorVendaPorMesProp || (() => {
+          // Fallback: recalcular se não foi passado
+          console.warn('⚠️ ResumoTab: valorVendaPorMes não foi passado, recalculando localmente (pode estar incorreto para planilhas mensais)');
+          const mapa: Record<number, number> = {};
+          for (let m = 1; m <= 12; m++) {
+            const planilhasMes = getPlanilhasDoMesInterno(m);
+            const totalVendaDoMes = (perfis || []).reduce((acc, p) => {
+              const ativoNoMes = (empresaAtual?.perfisAtivosMensais?.[m]?.[p.id]) ?? p.ativo;
+              if (!ativoNoMes) return acc;
+              try {
+                // Usar a mesma função que PlanilhasTab para garantir consistência
+                const custoUnitarioFinal = calcularCustoUnitarioPlanilha(planilhasMes[p.planilhaInterna], variaveisGlobais) || 0;
+                const valorVendaTotal = custoUnitarioFinal * (p.ftes || 0);
+                return acc + valorVendaTotal;
+              } catch {
+                return acc;
+              }
+            }, 0);
+            mapa[m] = totalVendaDoMes;
+          }
+          return mapa;
+        })()}
       />
 
       {/* Botão para abrir timeline quando não há despesas */}
@@ -284,6 +547,7 @@ export const ResumoTab: React.FC<ResumoTabProps> = ({
                   {perfisAtivos.map((perfil) => {
                     const custo = custosCalculados[perfil.id];
                     const isExpanded = perfisExpandidos.includes(perfil.id);
+                    const ativoNoMes = (empresaAtual?.perfisAtivosMensais?.[mesReferencia]?.[perfil.id]) ?? perfil.ativo;
                     
                     return (
                       <AccordionItem key={perfil.id} value={perfil.id} className="border border-border rounded-lg">
@@ -294,9 +558,11 @@ export const ResumoTab: React.FC<ResumoTabProps> = ({
                             <p className="font-medium text-foreground">{resolverNomePerfil(perfil)}</p>
                                 <p className="text-sm text-muted-foreground">{perfil.localidade}</p>
                           </div>
-                          <Badge className="bg-success text-success-foreground">
-                            Ativo
-                          </Badge>
+                          {ativoNoMes ? (
+                            <Badge className="bg-success text-success-foreground">Ativo</Badge>
+                          ) : (
+                            <Badge className="bg-yellow-200 text-yellow-800">Inativa</Badge>
+                          )}
                             </div>
                             <div className="flex items-center gap-6 text-right">
                               <div>
@@ -475,8 +741,11 @@ export const ResumoTab: React.FC<ResumoTabProps> = ({
         onClose={() => setTimelineAberto(false)}
         valorContrato={valorContratoAtual}
         custoTotal={custoTotalGeral}
+        custoTotalPorMes={custoTotalPorMes}
+        custoBasePorMes={custoBasePorMesProp}
         onSalvarDespesas={handleSalvarDespesas}
         despesasExistentes={despesasMensais}
+        planilhasInternas={empresaAtual?.planilhasInternas || {}}
       />
 
       {/* Modal do Faturamento */}
@@ -485,6 +754,28 @@ export const ResumoTab: React.FC<ResumoTabProps> = ({
         onClose={() => setFaturamentoAberto(false)}
         onSalvarFaturamento={handleSalvarFaturamento}
         faturamentoExistentes={empresaAtual.faturamentoMensal || []}
+        planilhasInternas={empresaAtual?.planilhasInternas || {}}
+        valorVendaPorMes={valorVendaPorMesProp || (() => {
+          // ✨ Fallback: Calcular valor de venda por mês para preenchimento automático
+          console.warn('⚠️ ResumoTab: valorVendaPorMes não foi passado para FaturamentoModal, recalculando localmente');
+          const mapa: Record<number, number> = {};
+          for (let m = 1; m <= 12; m++) {
+            const planilhasMes = getPlanilhasDoMesInterno(m);
+            const totalVendaDoMes = (perfis || []).reduce((acc, p) => {
+              const ativoNoMes = (empresaAtual?.perfisAtivosMensais?.[m]?.[p.id]) ?? p.ativo;
+              if (!ativoNoMes) return acc;
+              try {
+                const custoUnitarioFinal = calcularCustoUnitarioPlanilha(planilhasMes[p.planilhaInterna], variaveisGlobais) || 0;
+                const valorVendaTotal = custoUnitarioFinal * (p.ftes || 0);
+                return acc + valorVendaTotal;
+              } catch {
+                return acc;
+              }
+            }, 0);
+            mapa[m] = totalVendaDoMes;
+          }
+          return mapa;
+        })()}
       />
     </div>
   );

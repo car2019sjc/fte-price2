@@ -15,7 +15,8 @@ import {
   Shield,
   AlertCircle,
   TrendingUp,
-  Info
+  Info,
+  RefreshCw
 } from 'lucide-react';
 import { PlanilhaInterna, EncargosDetalhados } from '../types';
 import { useToast } from '../hooks/use-toast';
@@ -38,6 +39,9 @@ export const EncargosModal: React.FC<EncargosModalProps> = ({
   planilhaKey,
   onSalvar
 }) => {
+  const [salarioBaseLive, setSalarioBaseLive] = useState<number>(0);
+  const [considerarFeriasLive, setConsiderarFeriasLive] = useState<boolean>(!!planilha?.considerarFerias);
+  const [forceUpdate, setForceUpdate] = useState<number>(0);
   const [encargosData, setEncargosData] = useState<EncargosDetalhados>({
     // Encargos Diretos (percentuais)
     fgts: 8.0,
@@ -70,23 +74,39 @@ export const EncargosModal: React.FC<EncargosModalProps> = ({
 const formatCurrency = (value: number) => 
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 
-  // Base de cálculo: salário base + remuneração estratégica + sobre aviso + horas extras + adicional noturno
-  const salarioBase = planilha?.salarioBase || 0;
-  const remuneracaoEstrategica = planilha?.remuneracaoEstrategica || 0;
-  const sobreAviso = planilha?.sobreAvisoHoras ? (salarioBase / 220) * 0.30 * (planilha.sobreAvisoHoras || 0) : 0;
-  const horasExtras = planilha?.horasExtrasHoras && planilha?.horasExtrasFator ? 
-    (salarioBase / 220) * (1 + (planilha.horasExtrasFator / 100)) * (planilha.horasExtrasHoras || 0) : 0;
-  const adicionalNoturno = planilha?.adicionalNoturnoHoras && planilha?.adicionalNoturnoDias && planilha?.adicionalNoturnoPercentual ?
-    (salarioBase / 220) * (planilha.adicionalNoturnoPercentual / 100) * (planilha.adicionalNoturnoDias * planilha.adicionalNoturnoHoras) : 0;
-  
-  const baseCalculo = salarioBase + remuneracaoEstrategica + sobreAviso + horasExtras + adicionalNoturno;
+  // ✅ Base de cálculo recalculada reativamente com useMemo
+  const { salarioBase, baseCalculo, sobreAviso, horasExtras, adicionalNoturno, remuneracaoEstrategica } = useMemo(() => {
+    const salarioBase = salarioBaseLive || 0;
+    const remuneracaoEstrategica = planilha?.remuneracaoEstrategica || 0;
+    const sobreAviso = planilha?.sobreAvisoHoras ? (salarioBase / 220) * 0.30 * (planilha.sobreAvisoHoras || 0) : 0;
+    const horasExtras = planilha?.horasExtrasHoras && planilha?.horasExtrasFator ? 
+      (salarioBase / 220) * (1 + (planilha.horasExtrasFator / 100)) * (planilha.horasExtrasHoras || 0) : 0;
+    const adicionalNoturno = planilha?.adicionalNoturnoHoras && planilha?.adicionalNoturnoDias && planilha?.adicionalNoturnoPercentual ?
+      (salarioBase / 220) * (planilha.adicionalNoturnoPercentual / 100) * (planilha.adicionalNoturnoDias * planilha.adicionalNoturnoHoras) : 0;
+    
+    const baseCalculo = salarioBase + remuneracaoEstrategica + sobreAviso + horasExtras + adicionalNoturno;
+    
+    console.log(`🧮 EncargosModal: Base recalculada - salarioBaseLive: R$ ${salarioBaseLive.toFixed(2)}, baseCalculo: R$ ${baseCalculo.toFixed(2)}`);
+    
+    return { salarioBase, baseCalculo, sobreAviso, horasExtras, adicionalNoturno, remuneracaoEstrategica };
+  }, [salarioBaseLive, planilha?.remuneracaoEstrategica, planilha?.sobreAvisoHoras, planilha?.horasExtrasHoras, planilha?.horasExtrasFator, planilha?.adicionalNoturnoHoras, planilha?.adicionalNoturnoDias, planilha?.adicionalNoturnoPercentual, forceUpdate]);
 
-  // Debug: Log quando a planilha mudar
+  // ✅ Debug: Log quando valores importantes mudarem
   useEffect(() => {
-    if (planilha && open) {
-      console.log(`🔍 EncargosModal: Planilha recebida - Salário: R$ ${salarioBase.toFixed(2)}, Rem. Estratégica: R$ ${remuneracaoEstrategica.toFixed(2)}, Base: R$ ${baseCalculo.toFixed(2)}`);
+    if (open) {
+      console.log(`🔍 EncargosModal: Valores atualizados:`, {
+        planilhaKey,
+        planilhaSalarioBase: planilha?.salarioBase || 0,
+        salarioBaseLive: salarioBaseLive,
+        salarioBase: salarioBase,
+        remuneracaoEstrategica: remuneracaoEstrategica,
+        sobreAviso: sobreAviso,
+        horasExtras: horasExtras,
+        adicionalNoturno: adicionalNoturno,
+        baseCalculo: baseCalculo
+      });
     }
-  }, [planilha, salarioBase, remuneracaoEstrategica, baseCalculo, open]);
+  }, [open, planilhaKey, planilha?.salarioBase, salarioBaseLive, salarioBase, remuneracaoEstrategica, sobreAviso, horasExtras, adicionalNoturno, baseCalculo]);
 
   // Inicializar dados dos encargos
   useEffect(() => {
@@ -96,7 +116,189 @@ const formatCurrency = (value: number) =>
         ...planilha.encargos
       });
     }
-  }, [planilha, open]);
+  }, [planilha?.encargos, open]);
+
+  // ✅ CORRIGIDO: Priorizar localStorage sobre planilha.salarioBase
+  useEffect(() => {
+    if (!open) return;
+    
+    console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
+    console.log(`🚀 EncargosModal ABERTO - Inicializando valores`);
+    console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
+    
+    // PRIORIDADE 1: Verificar localStorage primeiro (valor mais recente)
+    const tempSalarioBase = localStorage.getItem('msp_temp_salario_base');
+    const tempConsiderarFerias = localStorage.getItem('msp_temp_considerar_ferias');
+    
+    console.log(`📦 localStorage.msp_temp_salario_base: ${tempSalarioBase}`);
+    console.log(`📦 planilha?.salarioBase: ${planilha?.salarioBase}`);
+    console.log(`📦 salarioBaseLive atual: ${salarioBaseLive}`);
+    
+    if (tempSalarioBase) {
+      const valorTemp = Number(tempSalarioBase);
+      console.log(`✅ USANDO localStorage: R$ ${valorTemp.toFixed(2)} (IGNORANDO planilha: R$ ${(planilha?.salarioBase || 0).toFixed(2)})`);
+      setSalarioBaseLive(valorTemp);
+      setForceUpdate(prev => prev + 1); // Forçar recálculo imediato
+    } else if (planilha?.salarioBase !== undefined) {
+      console.log(`⚠️ localStorage vazio - Usando salário da planilha: R$ ${planilha.salarioBase.toFixed(2)}`);
+      setSalarioBaseLive(planilha.salarioBase);
+    }
+    
+    if (tempConsiderarFerias !== null) {
+      setConsiderarFeriasLive(tempConsiderarFerias === 'true');
+    } else {
+      setConsiderarFeriasLive(!!planilha?.considerarFerias);
+    }
+    
+    console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
+  }, [planilha?.salarioBase, planilha?.considerarFerias, open]);
+
+  // ✨ NOVO: Escutar mudanças do salário base em tempo real do PlanilhaModal
+  useEffect(() => {
+    if (!open) return;
+
+    const handleSalarioBaseChanged = (event: CustomEvent) => {
+      const novoSalarioBase = Number(event.detail) || 0;
+      console.log(`🔄 EncargosModal: Evento salarioBaseChanged recebido - Atualizando para R$ ${novoSalarioBase.toFixed(2)}`);
+      setSalarioBaseLive(novoSalarioBase);
+      setForceUpdate(prev => prev + 1); // Forçar re-render
+    };
+
+    const handleConsiderarFeriasChanged = (event: CustomEvent) => {
+      const novoValor = !!event.detail;
+      console.log(`🔄 EncargosModal: Evento considerarFeriasChanged recebido - Atualizando para ${novoValor}`);
+      setConsiderarFeriasLive(novoValor);
+      setForceUpdate(prev => prev + 1);
+    };
+
+    // @ts-ignore
+    window.addEventListener('msp:salarioBaseChanged', handleSalarioBaseChanged);
+    // @ts-ignore
+    window.addEventListener('msp:considerarFeriasChanged', handleConsiderarFeriasChanged);
+
+    return () => {
+      // @ts-ignore
+      window.removeEventListener('msp:salarioBaseChanged', handleSalarioBaseChanged);
+      // @ts-ignore
+      window.removeEventListener('msp:considerarFeriasChanged', handleConsiderarFeriasChanged);
+    };
+  }, [open]);
+
+  // Reset e inicialização quando o modal abrir
+  useEffect(() => {
+    if (open && planilha?.salarioBase !== undefined) {
+      console.log(`🚀 EncargosModal: Modal aberto - Resetando e inicializando valores (planilhaKey: ${planilhaKey})`);
+      setSalarioBaseLive(planilha.salarioBase);
+      setConsiderarFeriasLive(!!planilha.considerarFerias);
+      console.log(`🚀 EncargosModal: salarioBase: R$ ${planilha.salarioBase.toFixed(2)}, considerarFerias: ${!!planilha.considerarFerias}`);
+    }
+  }, [open, planilhaKey]); // Removido planilha?.salarioBase das dependências para evitar loops
+
+  // Forçar atualização quando a planilha mudar (para diferentes empresas/planilhas)
+  useEffect(() => {
+    if (planilha?.salarioBase !== undefined) {
+      console.log(`🔄 EncargosModal: Planilha mudou - Atualizando salarioBaseLive para R$ ${planilha.salarioBase.toFixed(2)} (planilhaKey: ${planilhaKey})`);
+      setSalarioBaseLive(planilha.salarioBase);
+    }
+  }, [planilha?.salarioBase, planilhaKey]);
+
+  // Debug: Log quando salarioBaseLive mudar
+  useEffect(() => {
+    console.log(`📊 EncargosModal: salarioBaseLive atualizado para R$ ${salarioBaseLive.toFixed(2)}`);
+  }, [salarioBaseLive]);
+
+  // Ouvir mudanças do salário base feitas no PlanilhaModal e refletir em tempo real
+  useEffect(() => {
+    const handler = (e: any) => {
+      const novo = Number(e?.detail || 0);
+      if (!isNaN(novo)) {
+        setSalarioBaseLive(novo);
+        console.log(`🔔 EncargosModal: salárioBase alterado externamente para R$ ${novo.toFixed(2)}`);
+      }
+    };
+    // @ts-ignore
+    window.addEventListener('msp:salarioBaseChanged', handler);
+    return () => {
+      // @ts-ignore
+      window.removeEventListener('msp:salarioBaseChanged', handler);
+    };
+  }, []);
+
+  // Ouvir mudanças completas da base dos encargos (salário + adicionais) para espelhar imediatamente o cabeçalho
+  useEffect(() => {
+    const handler = (e: any) => {
+      const data = e?.detail as {
+        salarioBase: number;
+        remuneracaoEstrategica: number;
+        sobreAviso: number;
+        horasExtras: number;
+        adicionalNoturno: number;
+        considerarFerias?: boolean;
+      };
+      if (data && typeof data.salarioBase === 'number') {
+        setSalarioBaseLive(data.salarioBase);
+        console.log('🔔 EncargosModal: base de encargos alterada externamente', data);
+      }
+      if (typeof data?.considerarFerias === 'boolean') {
+        setConsiderarFeriasLive(data.considerarFerias);
+      }
+    };
+    // @ts-ignore
+    window.addEventListener('msp:encargosBaseChanged', handler);
+    return () => {
+      // @ts-ignore
+      window.removeEventListener('msp:encargosBaseChanged', handler);
+    };
+  }, []);
+
+  // Verificar localStorage periodicamente para pegar mudanças do salário base
+  useEffect(() => {
+    const checkSalarioBase = () => {
+      const salarioBaseTemp = localStorage.getItem('msp_temp_salario_base');
+      const considerarFeriasTemp = localStorage.getItem('msp_temp_considerar_ferias');
+      
+      if (salarioBaseTemp) {
+        const novoSalarioBase = parseFloat(salarioBaseTemp);
+        if (novoSalarioBase !== salarioBaseLive) {
+          setSalarioBaseLive(novoSalarioBase);
+          console.log('🔄 EncargosModal: Salário base atualizado do localStorage:', novoSalarioBase);
+        }
+      }
+      
+      if (considerarFeriasTemp !== null) {
+        const novoFlag = considerarFeriasTemp === 'true';
+        if (novoFlag !== considerarFeriasLive) {
+          setConsiderarFeriasLive(novoFlag);
+          console.log('🔄 EncargosModal: considerarFerias atualizado do localStorage:', novoFlag);
+          // Forçar re-render para recalcular encargos
+          setForceUpdate(prev => prev + 1);
+        }
+      }
+    };
+
+    // Verificar imediatamente
+    checkSalarioBase();
+
+    // Verificar a cada 500ms
+    const interval = setInterval(checkSalarioBase, 500);
+
+    return () => clearInterval(interval);
+  }, [salarioBaseLive]);
+
+  // Ouvir mudança direta da flag de férias
+  useEffect(() => {
+    const handler = (e: any) => {
+      const novo = Boolean(e?.detail);
+      setConsiderarFeriasLive(novo);
+      console.log('🔔 EncargosModal: considerarFerias alterado externamente para', novo);
+    };
+    // @ts-ignore
+    window.addEventListener('msp:considerarFeriasChanged', handler);
+    return () => {
+      // @ts-ignore
+      window.removeEventListener('msp:considerarFeriasChanged', handler);
+    };
+  }, []);
 
   // Forçar re-render quando a planilha mudar (para atualizar baseCalculo)
   useEffect(() => {
@@ -129,14 +331,14 @@ const formatCurrency = (value: number) =>
     }
 
     // 2.2 - SESI/SESC/Terceiros/Fat. Prev. (percentual editável sobre salário base)
-    const percentualSesiSesc = encargosData.sesiSescTerceiros || 7.0;
+    const percentualSesiSesc = encargosData.terceiros || 7.0;
     const sesiSescTerceiros = salarioBase * (percentualSesiSesc / 100);
 
     // 2.3 - Seguro Acidente (valor editável)
     const seguroAcidente = encargosData.seguroAcidente || SEGURO_ACIDENTE_FIXO;
 
     // 2.4 - FGTS sobre salário (percentual editável sobre salário base)
-    const percentualFgts = encargosData.fgtsSalario || 8.0;
+    const percentualFgts = encargosData.fgts || 8.0;
     const fgtsSalario = salarioBase * (percentualFgts / 100);
 
     // 2.5 - Férias ((salário/3)/12 - fixo)
@@ -169,8 +371,10 @@ const formatCurrency = (value: number) =>
     const duracaoProjetoMeses = 12; // Pode ser ajustado conforme necessário
     const multaFgts = duracaoProjetoMeses > 3 ? (fgtsSalario + fgtsProvisoes) * 0.5 : 0;
 
-    // 2.12 - Cobertura de férias (0,00%)
-    const coberturaFerias = 0;
+    // 2.12 - Cobertura de férias: considerar quando habilitado na planilha (sempre em tempo real)
+    const coberturaFerias = considerarFeriasLive ? ((salarioBase + (salarioBase * 0.4489)) / 12) : 0;
+    
+    console.log('🏖️ EncargosModal: Cobertura de férias - considerarFeriasLive:', considerarFeriasLive, 'valor:', coberturaFerias);
 
     // 2.14 - INSS patronal (20,00% sobre salário base)
     const inssPatronal = salarioBase * 0.20;
@@ -181,7 +385,28 @@ const formatCurrency = (value: number) =>
                          decimoTerceiro + proporcDecimoAviso + fgtsProvisoes + 
                          encargosProvisoes + multaFgts + coberturaFerias + inssPatronal;
 
-    const percentualTotal = baseCalculo > 0 ? (totalEncargos / baseCalculo) * 100 : 0;
+    const percentualTotal = salarioBase > 0 ? (totalEncargos / salarioBase) * 100 : 0;
+
+    // Debug: Log dos cálculos detalhados
+    console.log('🧮 EncargosModal: Cálculos detalhados:', {
+      salarioBase: salarioBase,
+      sesiSescTerceiros: sesiSescTerceiros,
+      seguroAcidente: seguroAcidente,
+      fgtsSalario: fgtsSalario,
+      ferias: ferias,
+      avisoPrevio: avisoPrevio,
+      adicionalAvisoPrevio: adicionalAvisoPrevio,
+      proporcFeriasAviso: proporcFeriasAviso,
+      decimoTerceiro: decimoTerceiro,
+      proporcDecimoAviso: proporcDecimoAviso,
+      fgtsProvisoes: fgtsProvisoes,
+      encargosProvisoes: encargosProvisoes,
+      multaFgts: multaFgts,
+      coberturaFerias: coberturaFerias,
+      inssPatronal: inssPatronal,
+      totalEncargos: totalEncargos,
+      percentualTotal: percentualTotal
+    });
 
     return {
       sesiSescTerceiros,
@@ -201,7 +426,7 @@ const formatCurrency = (value: number) =>
       totalEncargos,
       percentualTotal
     };
-  }, [baseCalculo, salarioBase, encargosData]);
+  }, [baseCalculo, salarioBase, salarioBaseLive, considerarFeriasLive, encargosData, forceUpdate]);
 
   const handleInputChange = (field: keyof EncargosDetalhados, value: number) => {
     setEncargosData(prev => ({
@@ -299,16 +524,50 @@ const formatCurrency = (value: number) =>
             <Separator className="my-4" />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="text-center">
-                <p className="text-sm text-muted-foreground">Base Total para Encargos</p>
-                <Badge className="bg-primary text-primary-foreground text-lg px-4 py-2">
-                  {formatCurrency(baseCalculo)}
-                </Badge>
-              </div>
-              <div className="text-center">
                 <p className="text-sm text-muted-foreground">Total Encargos ({encargosCalculados.percentualTotal.toFixed(2)}%)</p>
                 <Badge className="bg-success text-success-foreground text-lg px-4 py-2">
                   {formatCurrency(encargosCalculados.totalEncargos)}
                 </Badge>
+              </div>
+              <div className="text-center">
+                <Button 
+                  onClick={() => {
+                    // Força a atualização completa dos valores em tempo real
+                    console.log('🔄 Atualizando valores da base de cálculo dos encargos');
+                    
+                    // Priorizar o valor da planilha atual
+                    const novoSalarioBase = planilha?.salarioBase || 0;
+                    const novoConsiderarFerias = !!planilha?.considerarFerias;
+                    
+                    console.log('🔄 Atualizando valores manualmente:', {
+                      planilhaSalarioBase: planilha?.salarioBase || 0,
+                      salarioBaseLiveAtual: salarioBaseLive,
+                      novoSalarioBase: novoSalarioBase,
+                      planilhaConsiderarFerias: planilha?.considerarFerias,
+                      novoConsiderarFerias: novoConsiderarFerias
+                    });
+                    
+                    setSalarioBaseLive(novoSalarioBase);
+                    setConsiderarFeriasLive(novoConsiderarFerias);
+                    
+                    // Forçar re-render do componente para recalcular todos os valores
+                    setForceUpdate(prev => prev + 1);
+                    
+                    console.log('✅ Valores atualizados:', {
+                      novoSalarioBase: novoSalarioBase,
+                      remuneracaoEstrategica: planilha?.remuneracaoEstrategica || 0,
+                      sobreAvisoHoras: planilha?.sobreAvisoHoras || 0,
+                      horasExtrasHoras: planilha?.horasExtrasHoras || 0,
+                      adicionalNoturnoHoras: planilha?.adicionalNoturnoHoras || 0
+                    });
+                  }}
+                  variant="outline" 
+                  size="sm"
+                  className="w-full"
+                >
+                  <RefreshCw className="mr-2 h-4 w-4" />
+                  Atualizar Valores
+                </Button>
               </div>
             </div>
           </CardContent>
@@ -331,8 +590,8 @@ const formatCurrency = (value: number) =>
                   <div className="flex items-center gap-2">
                     <Input
                       type="number"
-                      value={encargosData.sesiSescTerceiros || 7.0}
-                      onChange={(e) => handleInputChange('sesiSescTerceiros', parseFloat(e.target.value) || 0)}
+                      value={encargosData.terceiros || 7.0}
+                      onChange={(e) => handleInputChange('terceiros', parseFloat(e.target.value) || 0)}
                       className="w-16 h-6 text-xs text-center"
                       step="0.1"
                       min="0"
@@ -368,8 +627,8 @@ const formatCurrency = (value: number) =>
                   <div className="flex items-center gap-2">
                     <Input
                       type="number"
-                      value={encargosData.fgtsSalario || 8.0}
-                      onChange={(e) => handleInputChange('fgtsSalario', parseFloat(e.target.value) || 0)}
+                      value={encargosData.fgts || 8.0}
+                      onChange={(e) => handleInputChange('fgts', parseFloat(e.target.value) || 0)}
                       className="w-16 h-6 text-xs text-center"
                       step="0.1"
                       min="0"

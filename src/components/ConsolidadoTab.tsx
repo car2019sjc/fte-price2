@@ -1,6 +1,6 @@
 // MSP-FTE Professional Consolidado Tab Component
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -26,6 +26,9 @@ interface ConsolidadoTabProps {
   planilhas: Record<string, PlanilhaInterna>;
   variaveisGlobais?: VariaveisGlobais;
   empresaAtual?: Empresa;
+  mesReferencia?: number;
+  perfisAtivosMensais?: Record<number, Record<string, boolean>>;
+  onMesChange?: (mes: number) => void;
 }
 
 export const ConsolidadoTab: React.FC<ConsolidadoTabProps> = ({
@@ -34,12 +37,21 @@ export const ConsolidadoTab: React.FC<ConsolidadoTabProps> = ({
   empresaNome,
   planilhas,
   variaveisGlobais,
-  empresaAtual
+  empresaAtual,
+  mesReferencia = new Date().getMonth() + 1,
+  perfisAtivosMensais,
+  onMesChange
 }) => {
   const formatCurrency = (value: number) => 
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 
-  const perfisAtivos = perfis.filter(p => p.ativo);
+  // Colapsar/expandir seções
+  const [colapsarLocalidade, setColapsarLocalidade] = useState(true);
+  const [colapsarTipo, setColapsarTipo] = useState(true);
+  const [colapsarDetalhado, setColapsarDetalhado] = useState(true);
+
+  // Ativos no mês: respeita ativação mensal quando existir
+  const perfisAtivos = perfis.filter(p => (perfisAtivosMensais?.[mesReferencia]?.[p.id]) ?? p.ativo);
   
   const totalFTEs = perfisAtivos.reduce((total, perfil) => total + perfil.ftes, 0);
   const custoTotalGeral = perfisAtivos.reduce((total, perfil) => {
@@ -237,7 +249,20 @@ export const ConsolidadoTab: React.FC<ConsolidadoTabProps> = ({
           </p>
         </div>
         
-        <div className="flex gap-2">
+        <div className="flex gap-2 items-center">
+          <div className="flex items-center gap-2">
+            <span className="text-sm text-muted-foreground">Mês</span>
+            <select
+              aria-label="Mês"
+              className="px-3 py-2 rounded-md border border-input bg-background text-sm"
+              value={mesReferencia}
+              onChange={(e) => onMesChange && onMesChange(parseInt(e.target.value) || 1)}
+            >
+              {['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'].map((m, idx) => (
+                <option key={idx+1} value={idx+1}>{m}</option>
+              ))}
+            </select>
+          </div>
           <Button 
             variant="outline"
             onClick={handleExportarPDF}
@@ -307,11 +332,21 @@ export const ConsolidadoTab: React.FC<ConsolidadoTabProps> = ({
         {/* Análise por Localidade */}
         <Card className="shadow-professional">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <PieChart className="h-5 w-5 text-primary" />
-              Distribuição por Localidade
-            </CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle className="flex items-center gap-2">
+                <PieChart className="h-5 w-5 text-primary" />
+                Distribuição por Localidade
+              </CardTitle>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setColapsarLocalidade(v => !v)}
+              >
+                {colapsarLocalidade ? 'Expandir' : 'Colapsar'}
+              </Button>
+            </div>
           </CardHeader>
+          {!colapsarLocalidade && (
           <CardContent>
             {Object.keys(porLocalidade).length === 0 ? (
               <div className="text-center py-8">
@@ -344,16 +379,27 @@ export const ConsolidadoTab: React.FC<ConsolidadoTabProps> = ({
               </div>
             )}
           </CardContent>
+          )}
         </Card>
 
         {/* Análise por Tipo de Perfil */}
         <Card className="shadow-professional">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <BarChart3 className="h-5 w-5 text-success" />
-              Análise por Tipo de Perfil
-            </CardTitle>
+            <div className="flex items-center justify-between">
+              <CardTitle className="flex items-center gap-2">
+                <BarChart3 className="h-5 w-5 text-success" />
+                Análise por Tipo de Perfil
+              </CardTitle>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setColapsarTipo(v => !v)}
+              >
+                {colapsarTipo ? 'Expandir' : 'Colapsar'}
+              </Button>
+            </div>
           </CardHeader>
+          {!colapsarTipo && (
           <CardContent>
             {Object.keys(porTipoPerfil).length === 0 ? (
               <div className="text-center py-8">
@@ -388,17 +434,28 @@ export const ConsolidadoTab: React.FC<ConsolidadoTabProps> = ({
               </div>
             )}
           </CardContent>
+          )}
         </Card>
       </div>
 
       {/* Tabela Detalhada para Exportação */}
       <Card className="shadow-professional">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <FileSpreadsheet className="h-5 w-5 text-primary" />
-            Dados Detalhados para Exportação
-          </CardTitle>
+          <div className="flex items-center justify-between">
+            <CardTitle className="flex items-center gap-2">
+              <FileSpreadsheet className="h-5 w-5 text-primary" />
+              Dados Detalhados para Exportação
+            </CardTitle>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setColapsarDetalhado(v => !v)}
+            >
+              {colapsarDetalhado ? 'Expandir' : 'Colapsar'}
+            </Button>
+          </div>
         </CardHeader>
+        {!colapsarDetalhado && (
         <CardContent>
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -434,6 +491,7 @@ export const ConsolidadoTab: React.FC<ConsolidadoTabProps> = ({
             </table>
           </div>
         </CardContent>
+        )}
       </Card>
     </div>
   );

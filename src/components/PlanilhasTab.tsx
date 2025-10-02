@@ -1,6 +1,6 @@
 // MSP-FTE Professional Planilhas Tab Component
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -10,7 +10,9 @@ import {
   Plus, 
   Calculator, 
   Clock, 
-  TrendingUp 
+  TrendingUp,
+  Users,
+  DollarSign 
 } from 'lucide-react';
 import { PlanilhaInterna, VariaveisGlobais, Perfil } from '../types';
 import { calcularCustoUnitarioPlanilha, calcularDetalhesPlanilha } from '../utils/calculations';
@@ -19,6 +21,12 @@ interface PlanilhasTabProps {
   planilhas: Record<string, PlanilhaInterna>;
   variaveisGlobais: VariaveisGlobais;
   perfis?: Perfil[];
+  mesReferencia?: number;
+  anoReferencia?: number; // ✨ NOVO: Ano de referência do AppState
+  onMesChange?: (mes: number) => void;
+  perfisAtivosMensais?: Record<number, Record<string, boolean>>;
+  onSalvarTimelineMes?: (mes: number, valor: number) => void;
+  faturamentoMensal?: { mes: number; nome: string; valor: number }[];
   onEditarPlanilha: (key: string, planilha: PlanilhaInterna) => void;
   onNovaPlanilha: () => void;
   onAlternarPerfisDaPlanilha?: (planilhaKey: string, ativo: boolean) => void;
@@ -31,6 +39,12 @@ export const PlanilhasTab: React.FC<PlanilhasTabProps> = ({
   planilhas,
   variaveisGlobais,
   perfis,
+  mesReferencia = new Date().getMonth() + 1,
+  anoReferencia, // ✨ NOVO
+  onMesChange,
+  perfisAtivosMensais,
+  onSalvarTimelineMes,
+  faturamentoMensal,
   onEditarPlanilha,
   onNovaPlanilha,
   onAlternarPerfisDaPlanilha,
@@ -54,6 +68,168 @@ export const PlanilhasTab: React.FC<PlanilhasTabProps> = ({
 
   const planilhasArray = Object.entries(planilhas);
 
+  const MESES = [
+    'Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'
+  ];
+
+  const hojeMes = new Date().getMonth() + 1;
+  const hojeAno = new Date().getFullYear();
+
+  // Função para gerar os meses do projeto
+  const gerarMesesDoProjeto = () => {
+    const planilhasArray = Object.values(planilhas);
+    
+    // Se não há planilhas, mostrar meses padrão do ano
+    if (planilhasArray.length === 0) {
+      return MESES.map((nome, idx) => ({
+        numero: idx + 1,
+        nome,
+        ano: variaveisGlobais.anoReferencia || hojeAno,
+        isPrevisto: (idx + 1) > hojeMes
+      }));
+    }
+
+    // Pegar a primeira planilha com configuração de projeto
+    const planilhaComProjeto = planilhasArray.find(p => 
+      p.projetoInicioMes && p.projetoDuracaoMeses && p.projetoDuracaoMeses > 0
+    );
+
+    // Se não há projeto configurado, mostrar meses padrão
+    if (!planilhaComProjeto) {
+      return MESES.map((nome, idx) => ({
+        numero: idx + 1,
+        nome,
+        ano: variaveisGlobais.anoReferencia || hojeAno,
+        isPrevisto: (idx + 1) > hojeMes
+      }));
+    }
+
+    const inicioProjetoMes = planilhaComProjeto.projetoInicioMes!;
+    const inicioProjetoAno = planilhaComProjeto.projetoInicioAno || variaveisGlobais.anoReferencia || hojeAno;
+    const duracaoProjeto = planilhaComProjeto.projetoDuracaoMeses!;
+    
+    // Gerar lista de meses do projeto
+    const mesesProjeto = [];
+    
+    for (let i = 0; i < duracaoProjeto; i++) {
+      const mesAbsoluto = inicioProjetoMes + i;
+      const mesNumero = ((mesAbsoluto - 1) % 12) + 1;
+      const anoReal = inicioProjetoAno + Math.floor((mesAbsoluto - 1) / 12);
+      const nomeMes = MESES[mesNumero - 1];
+      
+      // Verificar se é previsto (futuro)
+      const isPrevisto = anoReal > hojeAno || (anoReal === hojeAno && mesNumero > hojeMes);
+      
+      mesesProjeto.push({
+        numero: mesNumero,
+        nome: nomeMes,
+        ano: anoReal,
+        isPrevisto,
+        mesAbsoluto: inicioProjetoMes + i, // Para identificação única
+        posicaoNoProjeto: i + 1 // Posição sequencial no projeto (1, 2, 3, ...)
+      });
+    }
+    
+    return mesesProjeto;
+  };
+
+  const mesesDoProjeto = gerarMesesDoProjeto();
+
+  // Calcular mesAbsoluto atual baseado em mesReferencia e anoReferencia
+  const mesAbsolutoAtual = useMemo(() => {
+    console.log(`🔍 PlanilhasTab: Calculando mesAbsolutoAtual - mesReferencia: ${mesReferencia}, anoReferencia: ${anoReferencia}`);
+    console.log(`🔍 PlanilhasTab: Meses disponíveis:`, mesesDoProjeto.map(m => ({ mes: m.numero, ano: m.ano, mesAbsoluto: m.mesAbsoluto })));
+    
+    // Encontrar todos os meses que correspondem ao mesReferencia
+    const ocorrencias = mesesDoProjeto.filter(m => m.numero === mesReferencia);
+    
+    console.log(`🔍 PlanilhasTab: Ocorrências do mês ${mesReferencia}:`, ocorrencias);
+    
+    // ✅ PRIORIDADE 1: Usar anoReferencia do AppState (prop)
+    if (ocorrencias.length > 1 && anoReferencia) {
+      const comAnoCorreto = ocorrencias.find(m => m.ano === anoReferencia);
+      if (comAnoCorreto) {
+        console.log(`✅ PlanilhasTab: Usando mês com ano correto (AppState): ${comAnoCorreto.mesAbsoluto} (${comAnoCorreto.nome} ${comAnoCorreto.ano})`);
+        return comAnoCorreto.mesAbsoluto;
+      }
+    }
+    
+    // ✅ PRIORIDADE 2: Usar anoReferencia das variáveis globais
+    if (ocorrencias.length > 1 && variaveisGlobais.anoReferencia) {
+      const comAnoCorreto = ocorrencias.find(m => m.ano === variaveisGlobais.anoReferencia);
+      if (comAnoCorreto) {
+        console.log(`✅ PlanilhasTab: Usando mês com ano correto (VariaveisGlobais): ${comAnoCorreto.mesAbsoluto}`);
+        return comAnoCorreto.mesAbsoluto;
+      }
+    }
+    
+    // Se não há ano definido ou não encontrou, usar a primeira ocorrência
+    if (ocorrencias.length > 0) {
+      console.log(`✅ PlanilhasTab: Usando primeira ocorrência: ${ocorrencias[0].mesAbsoluto} (${ocorrencias[0].nome} ${ocorrencias[0].ano})`);
+      return ocorrencias[0].mesAbsoluto;
+    }
+    
+    // Fallback completo
+    console.log(`⚠️ PlanilhasTab: Fallback - usando mesReferencia: ${mesReferencia}`);
+    return mesReferencia;
+  }, [mesesDoProjeto, mesReferencia, anoReferencia, variaveisGlobais.anoReferencia]);
+
+  const calcularTotalMesAtual = (): number => {
+    const perfisLista = perfis || [];
+    const ativosNoMes = perfisLista.filter(p => (perfisAtivosMensais?.[mesReferencia]?.[p.id]) ?? p.ativo);
+    return ativosNoMes.reduce((acc, p) => {
+      try {
+        const detalhes = calcularDetalhesPlanilha(planilhas[p.planilhaInterna], variaveisGlobais);
+        const custoUnitarioFinal = calcularCustoUnitarioPlanilha(planilhas[p.planilhaInterna], variaveisGlobais) || 0;
+        const lucro = detalhes?.lucro || 0;
+        const valorAdicional = detalhes?.valorAdicional || 0;
+        const fatorAjuste = detalhes?.fatorAjuste || 1;
+        const desconto = detalhes?.desconto || 0;
+        const ajusteFator = custoUnitarioFinal * (fatorAjuste - 1);
+        const ajustesComerciais = valorAdicional + ajusteFator + desconto;
+        const baseSemLucroEAjustes = Math.max(custoUnitarioFinal - lucro - ajustesComerciais, 0);
+        const total = baseSemLucroEAjustes * (p.ftes || 0);
+        return acc + total;
+      } catch {
+        return acc;
+      }
+    }, 0);
+  };
+
+  const calcularFTEsMesAtual = (): number => {
+    const perfisLista = perfis || [];
+    return perfisLista
+      .filter(p => (perfisAtivosMensais?.[mesReferencia]?.[p.id]) ?? p.ativo)
+      .reduce((acc, p) => acc + (p.ftes || 0), 0);
+  };
+
+  const obterFaturamentoMesAtual = (): number => {
+    const item = (faturamentoMensal || []).find(f => f.mes === mesReferencia);
+    const faturamentoManual = item?.valor || 0;
+    
+    // ✅ CORRIGIDO: Se não há faturamento manual configurado, usar o Valor de Venda (soma de todas as planilhas)
+    if (faturamentoManual === 0) {
+      console.log(`⚠️ PlanilhasTab: Faturamento não configurado para mês ${mesReferencia}, usando Valor de Venda como fallback`);
+      return calcularValorVendaMesAtual();
+    }
+    
+    return faturamentoManual;
+  };
+
+  const calcularValorVendaMesAtual = (): number => {
+    const perfisLista = perfis || [];
+    const ativosNoMes = perfisLista.filter(p => (perfisAtivosMensais?.[mesReferencia]?.[p.id]) ?? p.ativo);
+    return ativosNoMes.reduce((acc, p) => {
+      try {
+        const custoUnitarioFinal = calcularCustoUnitarioPlanilha(planilhas[p.planilhaInterna], variaveisGlobais) || 0;
+        const valorVendaTotal = custoUnitarioFinal * (p.ftes || 0);
+        return acc + valorVendaTotal;
+      } catch {
+        return acc;
+      }
+    }, 0);
+  };
+
   return (
     <div className="space-y-6 animate-fade-in">
       {/* Header Section */}
@@ -64,7 +240,38 @@ export const PlanilhasTab: React.FC<PlanilhasTabProps> = ({
             Gerencie as planilhas base para cálculo de custos profissionais
           </p>
         </div>
-        
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2 bg-orange-200 px-3 py-2 rounded-md">
+            <span className="text-sm text-muted-foreground font-bold">Mês de Referência</span>
+            <select
+              aria-label="Mês de Referência"
+              className="flex h-10 rounded-md border border-input bg-background px-3 py-2 text-sm"
+              value={mesAbsolutoAtual}
+              onChange={(e) => {
+                const mesAbsolutoSelecionado = parseInt(e.target.value);
+                if (onMesChange) {
+                  onMesChange(mesAbsolutoSelecionado);
+                }
+              }}
+            >
+              {mesesDoProjeto.map((mes, idx) => (
+                <option key={`${mes.numero}-${mes.ano}-${idx}`} value={mes.mesAbsoluto}>
+                  {mes.nome} {mes.ano}{mes.isPrevisto ? ' — Previsto' : ''}
+                </option>
+              ))}
+            </select>
+          </div>
+          {onSalvarTimelineMes && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                const total = calcularTotalMesAtual();
+                onSalvarTimelineMes(mesReferencia, total);
+              }}
+            >
+              Salvar mês na Timeline
+            </Button>
+          )}
         <Button 
           onClick={onNovaPlanilha}
           className="bg-gradient-primary hover:opacity-90 transition-professional shadow-elevated"
@@ -72,10 +279,11 @@ export const PlanilhasTab: React.FC<PlanilhasTabProps> = ({
           <Plus className="mr-2 h-4 w-4" />
           Nova Planilha
         </Button>
+        </div>
       </div>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-5 gap-4">
         <Card className="shadow-professional border-l-4 border-l-primary">
           <CardContent className="p-4">
             <div className="flex items-center gap-3">
@@ -89,7 +297,90 @@ export const PlanilhasTab: React.FC<PlanilhasTabProps> = ({
             </div>
           </CardContent>
         </Card>
-
+        {/* FTEs do mês */}
+        <Card className="shadow-professional border-l-4 border-l-success">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-success/10 p-2 rounded-lg">
+                <Users className="h-5 w-5 text-success" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-foreground">{calcularFTEsMesAtual().toFixed(1)}</p>
+                <p className="text-sm text-muted-foreground">FTEs ({MESES[mesReferencia-1]})</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        {/* Custo Total do mês */}
+        <Card className="shadow-professional border-l-4 border-l-warning">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-warning/10 p-2 rounded-lg">
+                <Calculator className="h-5 w-5 text-warning" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-foreground">{formatCurrency(calcularTotalMesAtual())}</p>
+                <p className="text-sm text-muted-foreground">Custo Total ({MESES[mesReferencia-1]})</p>
+                {/* Detalhe das exclusões: Lucro e Ajustes */}
+                {(() => {
+                  try {
+                    const perfisLista = perfis || [];
+                    const ativosNoMes = perfisLista.filter(p => (perfisAtivosMensais?.[mesReferencia]?.[p.id]) ?? p.ativo);
+                    let totalLucro = 0; let totalAjustes = 0;
+                    ativosNoMes.forEach(p => {
+                      const det = calcularDetalhesPlanilha(planilhas[p.planilhaInterna], variaveisGlobais);
+                      const custoUnitario = calcularCustoUnitarioPlanilha(planilhas[p.planilhaInterna], variaveisGlobais) || 0;
+                      const lucro = (det?.lucro || 0) * (p.ftes || 0);
+                      const valorAdicional = det?.valorAdicional || 0;
+                      const fatorAjuste = det?.fatorAjuste || 1;
+                      const desconto = det?.desconto || 0;
+                      const ajusteFator = custoUnitario * (fatorAjuste - 1);
+                      const ajustes = (valorAdicional + ajusteFator + desconto) * (p.ftes || 0);
+                      totalLucro += Math.max(lucro, 0);
+                      totalAjustes += Math.max(ajustes, 0);
+                    });
+                    const totalExcluidos = totalLucro + totalAjustes;
+                    return (
+                      <p className="text-xs text-muted-foreground">
+                        Base (sem Lucro/Ajustes) • Excluídos: {formatCurrency(totalExcluidos)} — Lucro: {formatCurrency(totalLucro)} • Ajustes: {formatCurrency(totalAjustes)}
+                      </p>
+                    );
+                  } catch {
+                    return null;
+                  }
+                })()}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        {/* Faturamento do mês */}
+        <Card className="shadow-professional border-l-4 border-l-blue-500">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-blue-500/10 p-2 rounded-lg">
+                <TrendingUp className="h-5 w-5 text-blue-500" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-foreground">{formatCurrency(obterFaturamentoMesAtual())}</p>
+                <p className="text-sm text-muted-foreground">Faturamento ({MESES[mesReferencia-1]})</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+        {/* Valor de Venda do mês */}
+        <Card className="shadow-professional border-l-4 border-l-green-600">
+          <CardContent className="p-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-green-600/10 p-2 rounded-lg">
+                <DollarSign className="h-5 w-5 text-green-600" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold text-foreground">{formatCurrency(calcularValorVendaMesAtual())}</p>
+                <p className="text-sm text-muted-foreground">Valor de Venda ({MESES[mesReferencia-1]})</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Planilhas Grid */}
@@ -115,8 +406,26 @@ export const PlanilhasTab: React.FC<PlanilhasTabProps> = ({
             const custoUnitario = calcularCustoUnitarioPlanilha(planilha, variaveisGlobais);
             const perfisVinculados = (perfis || []).filter(p => p.planilhaInterna === key);
             const qtdPerfis = perfisVinculados.length;
-            const qtdAtivos = perfisVinculados.filter(p => p.ativo).length;
-            const todosAtivos = qtdPerfis > 0 && qtdAtivos === qtdPerfis;
+            const qtdAtivosNoMes = perfisVinculados.filter(p => (perfisAtivosMensais?.[mesReferencia]?.[p.id]) ?? p.ativo).length;
+            const todosAtivos = qtdPerfis > 0 && qtdAtivosNoMes === qtdPerfis;
+            
+            // Calcular período do projeto (específico da planilha)
+            const duracaoProjeto = planilha.projetoDuracaoMeses ?? 0;
+            const inicioProjeto = planilha.projetoInicioMes ?? 0;
+            const inicioProjetoAno = planilha.projetoInicioAno || variaveisGlobais.anoReferencia || new Date().getFullYear();
+            
+            // Se período não foi definido, considerar fora do período
+            const periodoDefinido = duracaoProjeto > 0 && inicioProjeto > 0;
+            
+            // Verificar se o mês atual está dentro do período do projeto (considerando anos múltiplos)
+            const mesDentroDoPeriodo = (() => {
+              if (!periodoDefinido) return false;
+              
+              // Encontrar o mês atual na lista de meses do projeto
+              const mesAtualNoProjeto = mesesDoProjeto.find(m => m.numero === mesReferencia);
+              return !!mesAtualNoProjeto;
+            })();
+            
             const detalhes = calcularDetalhesPlanilha(planilha, variaveisGlobais);
             // Margem efetiva = lucro (R$) / custo unitário final (por FTE)
             const margemPercentual = (() => {
@@ -127,7 +436,13 @@ export const PlanilhasTab: React.FC<PlanilhasTabProps> = ({
             return (
               <Card 
                 key={key} 
-                className="shadow-professional hover:shadow-elevated transition-professional cursor-pointer group"
+                className={`shadow-professional hover:shadow-elevated transition-professional cursor-pointer group ${
+                  !periodoDefinido
+                    ? 'animate-pulse border-red-500' 
+                    : (qtdAtivosNoMes === 0 && qtdPerfis > 0) || !mesDentroDoPeriodo
+                      ? 'animate-pulse border-orange-500' 
+                      : ''
+                }`}
                 onClick={() => onEditarPlanilha(key, planilha)}
                 data-key={key}
               >
@@ -142,11 +457,28 @@ export const PlanilhasTab: React.FC<PlanilhasTabProps> = ({
                           {planilha.titulo}
                         </CardDescription>
                       )}
-                      {qtdPerfis > 0 && (
-                        <div className="mt-1 text-xs text-muted-foreground">
-                          {qtdPerfis} perfil(is) vinculados — {qtdAtivos} ativo(s)
+                      <div className="mt-1 text-xs text-muted-foreground">
+                        <div className="flex items-center gap-2 mb-1">
+                          <span className="text-blue-600 font-medium">
+                            📅 Período: {duracaoProjeto} meses a partir de {MESES[inicioProjeto - 1]}
+                          </span>
+                          {!mesDentroDoPeriodo && (
+                            <Badge variant="outline" className="text-orange-600 border-orange-300">
+                              Fora do Período
+                            </Badge>
+                          )}
                         </div>
-                      )}
+                        {qtdPerfis > 0 && (
+                          <div>
+                            {qtdPerfis} perfil(is) vinculados — {qtdAtivosNoMes} ativo(s)
+                            {qtdAtivosNoMes === 0 && qtdPerfis > 0 && (
+                              <Badge variant="destructive" className="ml-2 animate-pulse">
+                                ⚠️ Ativar Perfis
+                              </Badge>
+                            )}
+                          </div>
+                        )}
+                      </div>
                     </div>
                     <div className="flex gap-1 transition-professional">
                       <Button 
@@ -231,8 +563,38 @@ export const PlanilhasTab: React.FC<PlanilhasTabProps> = ({
                         onAlternarPerfisDaPlanilha(key, !todosAtivos);
                       }}
                     >
-                      {todosAtivos ? 'Desativar perfis vinculados' : 'Ativar perfis vinculados'}
+                      {todosAtivos ? 'Desativar perfis (mês atual)' : 'Ativar perfis (mês atual)'}
                     </Button>
+                  </div>
+                )}
+           {!periodoDefinido && (
+             <div className="px-6 pb-4">
+               <div className="p-3 bg-red-50 border border-red-200 rounded-lg">
+                 <p className="text-sm text-red-800 mb-2 flex items-center gap-2">
+                   <span className="animate-pulse">⚠️</span>
+                   Período do projeto não definido. Configure na aba Básico da planilha.
+                 </p>
+               </div>
+             </div>
+           )}
+                {periodoDefinido && !mesDentroDoPeriodo && (
+                  <div className="px-6 pb-4">
+                    <div className="p-3 bg-orange-50 border border-orange-200 rounded-lg">
+                      <p className="text-sm text-orange-800 mb-2 flex items-center gap-2">
+                        <span className="animate-pulse">📅</span>
+                        Este mês está fora do período do projeto (iniciado em {MESES[inicioProjeto - 1]}).
+                      </p>
+                    </div>
+                  </div>
+                )}
+                {qtdPerfis > 0 && qtdAtivosNoMes === 0 && mesDentroDoPeriodo && (
+                  <div className="px-6 pb-4">
+                    <div className="p-3 bg-orange-50 border border-orange-200 rounded-lg">
+                      <p className="text-sm text-orange-800 mb-2 flex items-center gap-2">
+                        <span className="animate-pulse">⚠️</span>
+                        Nenhum perfil está ativo neste mês. Ative os perfis para incluir nos cálculos.
+                      </p>
+                    </div>
                   </div>
                 )}
                 {qtdPerfis === 0 && onCriarPerfilAtivo && (

@@ -1,7 +1,7 @@
 {
   "name": "msp-fte-professional",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.2.2",
   "type": "module",
   "description": "Sistema profissional para precificação de recursos em projetos de tecnologia",
   "keywords": [

@@ -3,10 +3,9 @@
 import React, { useMemo } from 'react';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardContent } from '@/components/ui/card';
-import { Calculator, Users, Settings, BarChart3, FileSpreadsheet, Building2, TrendingUp } from 'lucide-react';
+import { Calculator, Users, Settings, BarChart3, FileSpreadsheet, Building2, Database, HelpCircle, Search, History, FileDown } from 'lucide-react';
 import { Empresa, PlanilhaInterna, VariaveisGlobais } from '../types';
 import { ThemeToggle } from './ThemeToggle';
-import { calcularCustoUnitarioPlanilha, calcularDetalhesPlanilha } from '../utils/calculations';
 
 
 export type TabType = 'planilhas' | 'perfis' | 'variaveis' | 'resumo' | 'consolidado' | 'global';
@@ -17,14 +16,17 @@ interface NavigationProps {
   empresas: Empresa[];
   empresaAtualId: string;
   onEmpresaChange: (empresaId: string) => void;
-  onBackupEmpresa?: () => void;
-  onRestoreEmpresa?: () => void;
   onBackupGlobal?: () => void;
   onRestoreGlobal?: () => void;
   planilhas?: Record<string, PlanilhaInterna>;
   variaveisGlobais?: VariaveisGlobais;
   perfis?: any[]; // Perfis da empresa atual para cálculo de FTEs
   custosCalculados?: any; // Custos já calculados para usar no lucro total
+  mesReferencia?: number;
+  perfisAtivosMensais?: Record<number, Record<string, boolean>>;
+  // ✨ NOVAS PROPS - Melhorias v2.2.0
+  onOpenAuditTrail?: () => void;
+  onExportPDF?: () => void;
 }
 
 export const Navigation: React.FC<NavigationProps> = ({
@@ -33,77 +35,21 @@ export const Navigation: React.FC<NavigationProps> = ({
   empresas,
   empresaAtualId,
   onEmpresaChange,
-  onBackupEmpresa,
-  onRestoreEmpresa,
   onBackupGlobal,
   onRestoreGlobal,
   planilhas,
   variaveisGlobais,
   perfis,
-  custosCalculados
+  custosCalculados,
+  mesReferencia,
+  perfisAtivosMensais,
+  // ✨ NOVAS PROPS - Melhorias v2.2.0
+  onOpenAuditTrail,
+  onExportPDF
 }) => {
   const formatCurrency = (value: number) => 
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 
-  // Calcular custo médio e margem média apenas quando necessário
-  const planilhasArray = planilhas ? Object.entries(planilhas) : [];
-  
-  const { custoMedio, margemMedia } = useMemo(() => {
-    if (!planilhas || !variaveisGlobais || planilhasArray.length === 0) {
-      return { custoMedio: 0, margemMedia: 0 };
-    }
-
-    let totalCusto = 0;
-    let planilhasValidas = 0;
-
-    // Calcular custo médio das planilhas
-    planilhasArray.forEach(([id, planilha]) => {
-      try {
-        const custoUnitario = calcularCustoUnitarioPlanilha(planilha, variaveisGlobais);
-        
-        if (custoUnitario > 0) {
-          totalCusto += custoUnitario;
-          planilhasValidas++;
-        }
-      } catch (error) {
-        console.warn(`⚠️ Navigation: Erro ao calcular planilha ${id}:`, error);
-      }
-    });
-
-    // Calcular margem média: Soma dos percentuais de lucro das planilhas / Total FTEs
-    let totalPercentualLucro = 0;
-    let totalFTEs = 0;
-
-    if (perfis && perfis.length > 0 && planilhas) {
-      const perfisAtivos = perfis.filter(p => p.ativo);
-      
-      // Total FTEs
-      totalFTEs = perfisAtivos.reduce((total, perfil) => total + perfil.ftes, 0);
-      
-      // Soma dos percentuais de lucro das planilhas multiplicados pelos FTEs
-      perfisAtivos.forEach(perfil => {
-        if (perfil.planilhaInterna && planilhas[perfil.planilhaInterna]) {
-          const planilha = planilhas[perfil.planilhaInterna];
-          const percentualLucro = planilha.lucroPercentual || 0;
-          const ftes = perfil.ftes || 0;
-          
-          console.log(`🔍 Navigation: Perfil ${perfil.perfil} - Planilha: ${perfil.planilhaInterna}, Lucro %: ${percentualLucro}%, FTEs: ${ftes}`);
-          
-          // Somar percentual de lucro multiplicado pelos FTEs
-          totalPercentualLucro += percentualLucro * ftes;
-        }
-      });
-    }
-
-    console.log(`🔍 Navigation: totalPercentualLucro: ${totalPercentualLucro}, totalFTEs: ${totalFTEs}`);
-    const margemMedia = totalFTEs > 0 ? totalPercentualLucro / totalFTEs : 0;
-    console.log(`🔍 Navigation: margemMedia calculada: ${margemMedia.toFixed(2)}%`);
-
-    return {
-      custoMedio: planilhasValidas > 0 ? totalCusto / planilhasValidas : 0,
-      margemMedia
-    };
-  }, [planilhas, variaveisGlobais, planilhasArray.length, perfis, custosCalculados]);
 
   return (
     <header className="bg-card border-b border-border shadow-professional">
@@ -115,8 +61,17 @@ export const Navigation: React.FC<NavigationProps> = ({
               <Building2 className="h-6 w-6 text-primary-foreground" />
             </div>
             <div>
-              <h1 className="heading-lg text-primary">MSP-FTE</h1>
-              <p className="text-sm text-muted-foreground">Sistema de Gestão de Custos Profissional</p>
+              <div className="flex items-center gap-3">
+                <h1 className="heading-lg text-primary">MSP-FTE</h1>
+                {variaveisGlobais.anoReferencia && (
+                  <div className="px-2 py-1 rounded-md bg-primary/10 border border-primary/20">
+                    <span className="text-xs font-medium text-primary">
+                      {variaveisGlobais.anoReferencia}
+                    </span>
+                  </div>
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground">Sistema Precificação</p>
             </div>
           </div>
           
@@ -124,7 +79,7 @@ export const Navigation: React.FC<NavigationProps> = ({
             {/* Seletor de Empresa */}
             <select
               aria-label="Selecionar empresa"
-              className="px-3 py-2 rounded-md border border-input bg-background text-sm"
+              className="px-3 py-2 rounded-md border-2 border-orange-300 dark:border-orange-600 bg-orange-100 dark:bg-orange-900/40 text-orange-900 dark:text-orange-100 text-sm shadow-sm transition-all duration-200 font-medium hover:bg-orange-200 dark:hover:bg-orange-900/60 focus:border-orange-500 focus:ring-2 focus:ring-orange-300"
               value={empresaAtualId}
               onChange={(e) => onEmpresaChange(e.target.value)}
             >
@@ -133,109 +88,78 @@ export const Navigation: React.FC<NavigationProps> = ({
               ))}
             </select>
             <button
-              className="px-3 py-1.5 text-sm rounded-md bg-primary text-primary-foreground hover:opacity-90"
+              className="px-3 py-1.5 text-sm rounded-md bg-white dark:bg-gray-800 text-primary hover:bg-gray-50 dark:hover:bg-gray-700 border-2 border-primary shadow-sm transition-all duration-200 font-medium"
               title="Nova empresa"
               onClick={() => onEmpresaChange('::create')}
             >
               Nova
             </button>
             <button
-              className="px-3 py-1.5 text-sm rounded-md bg-secondary text-foreground hover:opacity-90"
+              className="px-3 py-1.5 text-sm rounded-md bg-white dark:bg-gray-800 text-foreground hover:bg-gray-50 dark:hover:bg-gray-700 border-2 border-gray-300 dark:border-gray-600 shadow-sm transition-all duration-200 font-medium"
               title="Clonar empresa"
               onClick={() => onEmpresaChange('::clone')}
             >
               Clonar
             </button>
             <button
-              className="px-3 py-1.5 text-sm rounded-md bg-secondary text-foreground hover:opacity-90"
+              className="px-3 py-1.5 text-sm rounded-md bg-white dark:bg-gray-800 text-foreground hover:bg-gray-50 dark:hover:bg-gray-700 border-2 border-gray-300 dark:border-gray-600 shadow-sm transition-all duration-200 font-medium"
               title="Renomear empresa"
               onClick={() => onEmpresaChange('::rename')}
             >
               Renomear
             </button>
-            {onBackupEmpresa && (
-              <button
-                className="px-3 py-1.5 text-sm rounded-md bg-primary/10 text-primary hover:bg-primary/20"
-                title="Backup Empresa (baixar)"
-                onClick={() => onBackupEmpresa()}
-              >
-                Backup Empresa
-              </button>
-            )}
-            {onRestoreEmpresa && (
-              <button
-                className="px-3 py-1.5 text-sm rounded-md bg-secondary text-foreground hover:opacity-90"
-                title="Upload Empresa (importar backup da empresa)"
-                onClick={() => onRestoreEmpresa()}
-              >
-                Upload Empresa
-              </button>
-            )}
             {onBackupGlobal && (
               <button
-                className="px-3 py-1.5 text-sm rounded-md bg-primary/10 text-primary hover:bg-primary/20"
+                className="px-3 py-1.5 text-sm rounded-md bg-blue-50 dark:bg-blue-900/30 text-blue-700 dark:text-blue-300 hover:bg-blue-100 dark:hover:bg-blue-900/50 border-2 border-blue-300 dark:border-blue-600 shadow-sm transition-all duration-200 font-medium"
                 title="Backup Global (todas as empresas)"
                 onClick={() => onBackupGlobal()}
               >
-                Backup Global
+                Backup
               </button>
             )}
             {onRestoreGlobal && (
               <button
-                className="px-3 py-1.5 text-sm rounded-md border border-input hover:bg-muted"
+                className="px-3 py-1.5 text-sm rounded-md bg-green-50 dark:bg-green-900/30 text-green-700 dark:text-green-300 hover:bg-green-100 dark:hover:bg-green-900/50 border-2 border-green-300 dark:border-green-600 shadow-sm transition-all duration-200 font-medium"
                 title="Upload Global (importar backup global)"
                 onClick={() => onRestoreGlobal()}
               >
-                Upload Global
+                Restore
               </button>
             )}
             <button
-              className="px-3 py-1.5 text-sm rounded-md border border-input text-destructive hover:bg-destructive/10"
+              className="px-3 py-1.5 text-sm rounded-md bg-red-50 dark:bg-red-900/30 text-red-700 dark:text-red-300 hover:bg-red-100 dark:hover:bg-red-900/50 border-2 border-red-300 dark:border-red-600 shadow-sm transition-all duration-200 font-medium"
               title="Excluir empresa"
               onClick={() => onEmpresaChange('::delete')}
             >
               Excluir
             </button>
+            {/* ✨ NOVOS BOTÕES - Melhorias v2.2.0 */}
+            {onExportPDF && (
+              <button
+                className="px-3 py-1.5 text-sm rounded-md bg-indigo-50 dark:bg-indigo-900/30 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 border-2 border-indigo-300 dark:border-indigo-600 shadow-sm transition-all duration-200 font-medium flex items-center gap-2"
+                title="Exportar PDF (relatório profissional)"
+                onClick={onExportPDF}
+              >
+                <FileDown className="h-4 w-4" />
+                PDF
+              </button>
+            )}
+            
+            {onOpenAuditTrail && (
+              <button
+                className="px-3 py-1.5 text-sm rounded-md bg-amber-50 dark:bg-amber-900/30 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50 border-2 border-amber-300 dark:border-amber-600 shadow-sm transition-all duration-200 font-medium flex items-center gap-2"
+                title="Histórico de Alterações"
+                onClick={onOpenAuditTrail}
+              >
+                <History className="h-4 w-4" />
+                Histórico
+              </button>
+            )}
+            
             <ThemeToggle />
           </div>
         </div>
 
-        {/* Custo Médio e Margem Média */}
-        {planilhasArray.length > 0 && variaveisGlobais && (
-          <div className="flex gap-4 mb-4">
-            <Card className="shadow-professional border-l-4 border-l-success flex-1">
-              <CardContent className="p-3">
-                <div className="flex items-center gap-3">
-                  <div className="bg-success/10 p-2 rounded-lg">
-                    <Calculator className="h-4 w-4 text-success" />
-                  </div>
-                  <div>
-                    <p className="text-lg font-bold text-foreground">
-                      {formatCurrency(custoMedio)}
-                    </p>
-                    <p className="text-xs text-muted-foreground">Custo Médio</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card className="shadow-professional border-l-4 border-l-warning flex-1">
-              <CardContent className="p-3">
-                <div className="flex items-center gap-3">
-                  <div className="bg-warning/10 p-2 rounded-lg">
-                    <TrendingUp className="h-4 w-4 text-warning" />
-                  </div>
-                  <div>
-                    <p className="text-lg font-bold text-foreground">
-                      {margemMedia.toFixed(1)}%
-                    </p>
-                    <p className="text-xs text-muted-foreground">Margem Média</p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        )}
 
         {/* Professional Navigation Tabs */}
         <Tabs value={activeTab} onValueChange={(value) => onTabChange(value as TabType)} className="w-full">
@@ -261,7 +185,7 @@ export const Navigation: React.FC<NavigationProps> = ({
               className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-professional flex items-center gap-2 px-6 py-3"
             >
               <Settings className="h-4 w-4" />
-              <span className="hidden sm:inline">Variáveis</span>
+              <span className="hidden sm:inline">Variáveis Globais</span>
             </TabsTrigger>
             
             <TabsTrigger 
@@ -269,23 +193,17 @@ export const Navigation: React.FC<NavigationProps> = ({
               className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-professional flex items-center gap-2 px-6 py-3"
             >
               <Calculator className="h-4 w-4" />
-              <span className="hidden sm:inline">Resumo</span>
+              <span className="hidden sm:inline">Financeiro</span>
             </TabsTrigger>
             
-            <TabsTrigger 
-              value="consolidado"
-              className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-professional flex items-center gap-2 px-6 py-3"
-            >
-              <BarChart3 className="h-4 w-4" />
-              <span className="hidden sm:inline">Consolidado</span>
-            </TabsTrigger>
-
+            {/* Consolidado temporariamente oculto */}
+            
             <TabsTrigger 
               value="global"
               className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground transition-professional flex items-center gap-2 px-6 py-3"
             >
               <BarChart3 className="h-4 w-4" />
-              <span className="hidden sm:inline">Global</span>
+              <span className="hidden sm:inline">Consolidado</span>
             </TabsTrigger>
           </TabsList>
         </Tabs>

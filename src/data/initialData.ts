@@ -4,8 +4,7 @@ import { Empresa, VariaveisGlobais, AppState } from '../types';
 import { unifiedStorage } from './storage';
 
 export const initialVariaveisGlobais: VariaveisGlobais = {
-  projetoDuracaoMeses: 12,
-  projetoInicioMes: 1,
+  anoReferencia: new Date().getFullYear(), // Ano atual por padrão
   valeRefeicao: 560.00,
   valeTransporte: 220.00,
   ixer: 80.00,
@@ -24,9 +23,9 @@ export const initialVariaveisGlobais: VariaveisGlobais = {
 export const initialEmpresa: Empresa = {
   id: 'empresa-demo',
   nome: 'Empresa Demonstração MSP-FTE',
-  // Inicializar arrays vazios para faturamento e despesas mensais específicos da empresa
+  // ✅ CORRIGIDO: Arrays vazios - faturamento só deve existir quando informado pelo usuário
   despesasMensais: [],
-  faturamentoMensal: [],
+  faturamentoMensal: [], // ⚠️ IMPORTANTE: Faturamento sempre vazio por padrão
   planilhasInternas: {
     'planilha-analista': {
       nome: 'Analista Sênior TI',
@@ -62,7 +61,12 @@ export const initialEmpresa: Empresa = {
 
       // Ajustes
       dissidioPercentual: 5.5,
-      descontoPercentual: 0.95
+      descontoPercentual: 0.95,
+
+      // Parâmetros do Projeto (obrigatórios)
+      projetoDuracaoMeses: 12,
+      projetoInicioMes: 1,
+      projetoInicioAno: new Date().getFullYear()
     },
     'planilha-desenvolvedor': {
       nome: 'Desenvolvedor Pleno',
@@ -87,7 +91,12 @@ export const initialEmpresa: Empresa = {
       fatorAjusteTotal: 1,
 
       // Ajustes
-      dissidioPercentual: 4.8
+      dissidioPercentual: 4.8,
+
+      // Parâmetros do Projeto (obrigatórios)
+      projetoDuracaoMeses: 12,
+      projetoInicioMes: 1,
+      projetoInicioAno: new Date().getFullYear()
     },
     'planilha-consultor': {
       nome: 'Consultor Especialista',
@@ -116,9 +125,16 @@ export const initialEmpresa: Empresa = {
 
       // Ajustes
       dissidioPercentual: 6.0,
-      descontoPercentual: 0.92
+      descontoPercentual: 0.92,
+
+      // Parâmetros do Projeto (obrigatórios)
+      projetoDuracaoMeses: 12,
+      projetoInicioMes: 1,
+      projetoInicioAno: new Date().getFullYear()
     }
   },
+  // Estrutura mensal vazia; será populada conforme o usuário salva por mês
+  planilhasMensais: {},
   perfis: [
     {
       id: 'perfil-analista-sp',
@@ -160,7 +176,10 @@ export const initialAppState: AppState = {
   empresaAtualId: 'empresa-demo',
   variaveisGlobais: initialVariaveisGlobais,
   custosCalculados: {},
-  versaoCalculos: 1
+  versaoCalculos: 1,
+  mesReferencia: new Date().getMonth() + 1,
+  anoReferencia: new Date().getFullYear(),
+  mesAbsoluto: 1 // Primeiro mês do projeto por padrão
 };
 
 // Utility functions for localStorage
@@ -254,14 +273,49 @@ export function migrateBackupData(data: any): any {
   
   // Migrar AppState
   if (data.appState) {
-    // Garantir que cada empresa tenha os arrays de dados
-    if (data.appState.empresas && Array.isArray(data.appState.empresas)) {
+    // Garantir que o AppState tenha todos os campos obrigatórios
+    if (!data.appState.empresas) {
+      data.appState.empresas = [];
+    }
+    if (!data.appState.variaveisGlobais) {
+      data.appState.variaveisGlobais = getInitialState().variaveisGlobais;
+    }
+    if (!data.appState.custosCalculados) {
+      data.appState.custosCalculados = {};
+    }
+    if (typeof data.appState.versaoCalculos !== 'number') {
+      data.appState.versaoCalculos = 1;
+    }
+    if (!data.appState.anoReferencia) {
+      data.appState.anoReferencia = data.appState.variaveisGlobais.anoReferencia || new Date().getFullYear();
+    }
+
+    // Garantir que cada empresa tenha os arrays de dados e campos obrigatórios
+    if (Array.isArray(data.appState.empresas)) {
       data.appState.empresas.forEach((empresa: any) => {
+        if (!empresa.id) {
+          empresa.id = `empresa_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+        }
+        if (!empresa.nome) {
+          empresa.nome = 'Empresa Sem Nome';
+        }
+        if (!empresa.planilhasInternas) {
+          empresa.planilhasInternas = {};
+        }
+        if (!empresa.perfis) {
+          empresa.perfis = [];
+        }
         if (!empresa.despesasMensais) {
           empresa.despesasMensais = [];
         }
         if (!empresa.faturamentoMensal) {
           empresa.faturamentoMensal = [];
+        }
+        if (!empresa.planilhasMensais) {
+          empresa.planilhasMensais = {};
+        }
+        if (!empresa.perfisAtivosMensais) {
+          empresa.perfisAtivosMensais = {};
         }
       });
     }

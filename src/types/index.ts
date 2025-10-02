@@ -4,7 +4,11 @@ export interface Empresa {
   id: string;
   nome: string;
   planilhasInternas: Record<string, PlanilhaInterna>;
+  // Planilhas por mês (1-12). Cada mês possui seu próprio conjunto independente de planilhas
+  planilhasMensais?: Record<number, Record<string, PlanilhaInterna>>;
   perfis: Perfil[];
+  // Ativação mensal por perfil: chave = mês (1-12) -> { perfilId: ativo }
+  perfisAtivosMensais?: Record<number, Record<string, boolean>>;
   // Dados específicos da empresa
   despesasMensais?: DespesaMensal[];
   faturamentoMensal?: FaturamentoMensal[];
@@ -28,7 +32,15 @@ export interface PlanilhaInterna {
 
   // Remuneração Base
   salarioBase: number;
-  remuneracaoEstrategica?: number;
+  remuneracaoEstrategica?: number; // Campo antigo - manter para compatibilidade
+  
+  // Remuneração Estratégica Detalhada
+  mobilidade?: number;
+  valeAlimentacao?: number;
+  cestaBeneficios?: number;
+  
+  // Flags de controle de variáveis globais
+  usarValeTransporte?: boolean;
 
   // Adicionais
   adicionalNoturnoHoras?: number;
@@ -50,6 +62,7 @@ export interface PlanilhaInterna {
   outrosCelular?: number;
   assistenciaMedica?: number;
   assistenciaFamiliar?: number;
+  outros?: number;
   insumosDetalhamento?: InsumosDetalhamento;
 
   // Despesas Administrativas
@@ -71,6 +84,14 @@ export interface PlanilhaInterna {
   descontoPercentual?: number;
   dissidioPercentual?: number;
   valorAdicional?: number;
+
+  // Cobertura de Férias (opcional na precificação)
+  considerarFerias?: boolean;
+
+  // Parâmetros do Projeto (obrigatórios para cada planilha)
+  projetoDuracaoMeses: number; // Duração em meses (obrigatório)
+  projetoInicioMes: number; // 1-12 (obrigatório)
+  projetoInicioAno?: number; // Ano de início do projeto (opcional, usa ano de referência se não informado)
 }
 
 export interface EncargosDetalhados {
@@ -101,6 +122,10 @@ export interface EncargosDetalhados {
 
   // Seguro Acidente (valor fixo)
   seguroAcidente?: number; // R$ 8,50
+
+  // Propriedades calculadas para exibição no modal
+  sesiSescTerceiros?: number;
+  fgtsSalario?: number;
 }
 
 export interface InsumosDetalhamento {
@@ -111,6 +136,7 @@ export interface InsumosDetalhamento {
   // Vale Transporte
   valeTransporteDiario?: number;
   valeTransporteDias?: number;
+  usarValeTransportePersonalizado?: boolean;
 
   // Ixer (Programa de Benefícios)
   ixer?: number;
@@ -118,10 +144,14 @@ export interface InsumosDetalhamento {
   // Assistência Médica Detalhada
   assistenciaMedicaIndividual?: number;
   assistenciaMedicaFamiliar?: number;
+  usarAssistenciaMedicaPersonalizada?: boolean;
 
   // Outros Insumos
   seguroVida?: number;
   auxilioEducacao?: number;
+
+  // Insumos Adicionais
+  insumosAdicionais?: InsumosAdicionais;
 
   // Total calculado
   total: number;
@@ -138,23 +168,64 @@ export interface InsumoItem {
   categoria?: 'alimentacao' | 'transporte' | 'saude' | 'outros';
 }
 
+export interface InsumosAdicionais {
+  // Kit de Tecnologia (TI)
+  kitTI?: {
+    cadernoSW?: { valor: number; quantidade: number; selecionado: boolean; comentarios?: string };
+    headset?: { valor: number; quantidade: number; selecionado: boolean; comentarios?: string };
+    rato?: { valor: number; quantidade: number; selecionado: boolean; comentarios?: string };
+    saasPaaS?: { valor: number; quantidade: number; selecionado: boolean; comentarios?: string };
+    monitoresCFTV?: { valor: number; quantidade: number; selecionado: boolean; comentarios?: string };
+    viagensUberlandia?: { valor: number; quantidade: number; selecionado: boolean; comentarios?: string };
+    outros?: { valor: number; quantidade: number; selecionado: boolean; comentarios?: string };
+  };
+  
+  // Kit de EPIs
+  kitEPIs?: {
+    capacete?: { valor: number; quantidade: number; selecionado: boolean };
+    oculos?: { valor: number; quantidade: number; selecionado: boolean };
+    protetorAuricular?: { valor: number; quantidade: number; selecionado: boolean };
+    botas?: { valor: number; quantidade: number; selecionado: boolean };
+    coleteReflexivo?: { valor: number; quantidade: number; selecionado: boolean };
+    perneira?: { valor: number; quantidade: number; selecionado: boolean };
+    maletaFerramentas?: { valor: number; quantidade: number; selecionado: boolean };
+    uniforme?: { valor: number; quantidade: number; selecionado: boolean };
+  };
+  
+  // Programas de Saúde Ocupacional e Segurança
+  programasSeguranca?: {
+    aso?: { valor: number; quantidade: number; selecionado: boolean };
+    pcmso?: { valor: number; quantidade: number; selecionado: boolean };
+    pgr?: { valor: number; quantidade: number; selecionado: boolean };
+    nrs?: { valor: number; quantidade: number; selecionado: boolean };
+  };
+  
+  // Total calculado
+  total: number;
+}
+
 export interface DespesaMensal {
   mes: number; // 1-12 (janeiro a dezembro)
   nome: string; // Nome do mês
   valor: number; // Valor da despesa
+  observacoes?: string; // Observações opcionais para justificar variações
+  ano?: number; // Ano da despesa (para distinguir entre anos em projetos multi-anuais)
+  mesAbsoluto?: number; // Mês absoluto do projeto (1, 2, 3... para identificação única)
 }
 
 export interface FaturamentoMensal {
   mes: number; // 1-12 (janeiro a dezembro)
   nome: string; // Nome do mês
   valor: number; // Valor do faturamento
+  observacoes?: string; // Observações opcionais sobre o faturamento
+  ano?: number; // Ano do faturamento (para distinguir entre anos em projetos multi-anuais)
+  mesAbsoluto?: number; // Mês absoluto do projeto (1, 2, 3... para identificação única)
 }
 
 export interface VariaveisGlobais {
-  // Parâmetros do Projeto
-  projetoDuracaoMeses: number;
-  projetoInicioMes: number; // 1=jan, 2=fev, ..., 12=dez
+  // Parâmetros do Projeto (removidos - agora específicos por planilha)
   valorContrato?: number; // Valor total do contrato
+  anoReferencia?: number; // Ano de referência do projeto (ex: 2024)
 
   // Benefícios Globais (quando não há detalhamento)
   valeRefeicao?: number;
@@ -186,6 +257,9 @@ export interface DetalhamentoCalculo {
   // Remuneração
   salarioBase: number;
   remuneracaoEstrategica: number;
+  mobilidade?: number;
+  valeAlimentacao?: number;
+  cestaBeneficios?: number;
   adicionalNoturno: number;
   horasExtras: number;
   sobreAviso: number;
@@ -245,6 +319,12 @@ export interface AppState {
   variaveisGlobais: VariaveisGlobais;
   custosCalculados: Record<string, CustoCalculado>; // chave: perfil.id
   versaoCalculos: number; // Incrementa para forçar recálculo
+  // Mês de referência ativo para edição/visualização de planilhas mensais (1-12)
+  mesReferencia?: number;
+  // Ano de referência ativo para projetos multi-anuais
+  anoReferencia?: number;
+  // Mês absoluto no contexto do projeto (1, 2, 3... para projetos multi-anuais)
+  mesAbsoluto?: number;
 }
 
 // Modais

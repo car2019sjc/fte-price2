@@ -1,6 +1,6 @@
 // MSP-FTE Professional Variáveis Tab Component
 
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -33,6 +33,16 @@ export const VariaveisTab: React.FC<VariaveisTabProps> = ({
   const [formData, setFormData] = useState<VariaveisGlobais>(variaveisGlobais);
   const [hasChanges, setHasChanges] = useState(false);
   const { toast } = useToast();
+
+  // Mostrar aviso quando o componente for montado
+  useEffect(() => {
+    toast({
+      title: "⚠️ Atenção - Variáveis Globais",
+      description: "As alterações nos campos afetarão todas as planilhas de todas as empresas deste aplicativo.",
+      duration: 6000, // 6 segundos
+      className: "bg-yellow-100 border-yellow-300 text-yellow-800 dark:bg-yellow-900/30 dark:border-yellow-700 dark:text-yellow-200",
+    });
+  }, [toast]);
 
   const formatCurrency = (value: number) => 
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
@@ -72,7 +82,7 @@ export const VariaveisTab: React.FC<VariaveisTabProps> = ({
     onSalvarVariaveis(formData);
     setHasChanges(false);
     toast({
-      title: "Variáveis salvas com sucesso",
+      title: "✅ Variáveis salvas com sucesso",
       description: "As configurações globais foram atualizadas.",
     });
   };
@@ -84,8 +94,6 @@ export const VariaveisTab: React.FC<VariaveisTabProps> = ({
 
   const handleRestoreDefaults = () => {
     const defaults: VariaveisGlobais = {
-      projetoDuracaoMeses: formData.projetoDuracaoMeses || 12,
-      projetoInicioMes: formData.projetoInicioMes || 1,
       valeRefeicao: 560,
       valeTransporte: 220,
       assistenciaMedica: 174.5,
@@ -108,20 +116,6 @@ export const VariaveisTab: React.FC<VariaveisTabProps> = ({
     });
   };
 
-  const meses = [
-    { value: 1, label: 'Janeiro' },
-    { value: 2, label: 'Fevereiro' },
-    { value: 3, label: 'Março' },
-    { value: 4, label: 'Abril' },
-    { value: 5, label: 'Maio' },
-    { value: 6, label: 'Junho' },
-    { value: 7, label: 'Julho' },
-    { value: 8, label: 'Agosto' },
-    { value: 9, label: 'Setembro' },
-    { value: 10, label: 'Outubro' },
-    { value: 11, label: 'Novembro' },
-    { value: 12, label: 'Dezembro' }
-  ];
 
   const totalTributos = formData.tributos ? Object.values(formData.tributos).reduce((a, b) => a + b, 0) : 0;
 
@@ -193,6 +187,7 @@ export const VariaveisTab: React.FC<VariaveisTabProps> = ({
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
         {/* Configurações do Projeto */}
         <Card className="shadow-professional">
           <CardHeader>
@@ -202,41 +197,34 @@ export const VariaveisTab: React.FC<VariaveisTabProps> = ({
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="duracao">Duração do Projeto (meses)</Label>
-                <Input
-                  id="duracao"
-                  type="number"
-                  min="1"
-                  max="60"
-                  value={formData.projetoDuracaoMeses}
-                  onChange={(e) => handleInputChange('projetoDuracaoMeses', parseInt(e.target.value) || 1)}
-                />
-              </div>
-              
-              <div className="space-y-2">
-                <Label htmlFor="inicio">Mês de Início</Label>
-                <select
-                  id="inicio"
-                  className="w-full px-3 py-2 border border-input bg-background rounded-md text-sm"
-                  value={formData.projetoInicioMes}
-                  onChange={(e) => handleInputChange('projetoInicioMes', parseInt(e.target.value))}
-                >
-                  {meses.map(mes => (
-                    <option key={mes.value} value={mes.value}>
-                      {mes.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div>
+              <Label htmlFor="anoReferencia">Ano de Referência</Label>
+              <Input
+                id="anoReferencia"
+                type="number"
+                min="2020"
+                max="2030"
+                value={formData.anoReferencia || new Date().getFullYear()}
+                onChange={(e) => handleInputChange('anoReferencia', parseInt(e.target.value))}
+                placeholder="2024"
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Ano base para cálculos e relatórios do projeto
+              </p>
             </div>
 
-            <div className="bg-muted/50 p-3 rounded-lg">
-              <p className="text-sm text-muted-foreground">
-                <MapPin className="inline h-3 w-3 mr-1" />
-                Projeto de {formData.projetoDuracaoMeses} meses iniciando em{' '}
-                {meses.find(m => m.value === formData.projetoInicioMes)?.label}
+            <div>
+              <Label htmlFor="valorContrato">Valor do Contrato (Opcional)</Label>
+              <Input
+                id="valorContrato"
+                type="number"
+                step="0.01"
+                value={formData.valorContrato || ''}
+                onChange={(e) => handleInputChange('valorContrato', e.target.value)}
+                placeholder="0,00"
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Valor total do contrato para análises de margem
               </p>
             </div>
           </CardContent>
