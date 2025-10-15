@@ -35,6 +35,7 @@ interface PlanilhaModalProps {
   onSalvar: (key: string, planilha: PlanilhaInterna) => void;
   onAbrirEncargos?: (planilhaKey: string) => void;
   onForcarRecalculo?: () => void;
+  onEncargosAtualizados?: (encargos: any) => void;
 }
 
 export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
@@ -45,7 +46,8 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
   variaveisGlobais,
   onSalvar,
   onAbrirEncargos,
-  onForcarRecalculo
+  onForcarRecalculo,
+  onEncargosAtualizados
 }) => {
   const [formData, setFormData] = useState<PlanilhaInterna>({
     nome: '',
@@ -57,6 +59,9 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
     projetoInicioMes: 0,
     projetoInicioAno: variaveisGlobais.anoReferencia || new Date().getFullYear()
   });
+
+  // Estado para controlar a aba ativa
+  const [activeTab, setActiveTab] = useState<string>('basico');
   const [isRecalculating, setIsRecalculating] = useState(false);
   const [showInsumosAdicionaisModal, setShowInsumosAdicionaisModal] = useState(false);
 
@@ -162,12 +167,21 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
         nome: planilha.nome,
         lucroPercentual: planilha.lucroPercentual,
         gerentePercentual: planilha.gerentePercentual,
-        accountPercentual: planilha.accountPercentual
+        accountPercentual: planilha.accountPercentual,
+        descontoPercentual: planilha.descontoPercentual
       });
+      
+      // Migração automática: corrigir desconto inválido de 100%
+      const descontoCorrigido = (planilha.descontoPercentual === 1) ? 0 : (planilha.descontoPercentual ?? 0);
+      
+      if (planilha.descontoPercentual === 1) {
+        console.warn('⚠️ PlanilhaModal: Corrigindo desconto inválido de 100% para 0%');
+      }
+      
       setFormData({ 
         ...planilha,
-        fatorVendaComercial: planilha.fatorVendaComercial ?? 1,
-        fatorAjusteTotal: planilha.fatorAjusteTotal ?? 1
+        fatorAjusteTotal: planilha.fatorAjusteTotal ?? 1,
+        descontoPercentual: descontoCorrigido
       });
     } else if (open && !planilha) {
       // Inicializar com valores padrão para nova planilha
@@ -182,7 +196,7 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
         accountPercentual: 0,
         fatorVendaComercial: 1,
         fatorAjusteTotal: 1,
-        descontoPercentual: 1,
+        descontoPercentual: 0,
         // Remuneração Estratégica Detalhada
         mobilidade: 0,
         valeAlimentacao: 0,
@@ -195,6 +209,50 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
       });
     }
   }, [planilha, open]);
+
+  // Sincronizar formData quando a planilha externa mudar (ex: após salvar encargos)
+  useEffect(() => {
+    if (planilha && open && planilha.encargos) {
+      // Atualizar apenas os encargos sem resetar todo o form
+      setFormData(prev => ({
+        ...prev,
+        encargos: planilha.encargos,
+        ultimaAtualizacao: planilha.ultimaAtualizacao
+      }));
+      console.log('🔄 PlanilhaModal: Encargos atualizados da planilha externa:', planilha.encargos);
+    }
+  }, [planilha?.encargos, planilha?.ultimaAtualizacao, open]);
+
+  // Escutar evento de atualização de encargos do EncargosModal
+  useEffect(() => {
+    if (!open) return;
+
+    const handleEncargosAtualizados = (event: CustomEvent) => {
+      const encargosAtualizados = event.detail;
+      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      console.log('🔄 PlanilhaModal: Recebido evento de encargos atualizados');
+      console.log('📊 Total Encargos:', encargosAtualizados?.totalEncargos);
+      console.log('📦 Objeto completo:', encargosAtualizados);
+      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      
+      setFormData(prev => {
+        const updated = {
+          ...prev,
+          encargos: encargosAtualizados
+        };
+        console.log('✅ FormData atualizado - novo encargos.totalEncargos:', updated.encargos?.totalEncargos);
+        return updated;
+      });
+    };
+
+    // @ts-ignore
+    window.addEventListener('msp:encargosAtualizados', handleEncargosAtualizados);
+
+    return () => {
+      // @ts-ignore
+      window.removeEventListener('msp:encargosAtualizados', handleEncargosAtualizados);
+    };
+  }, [open]);
 
   // Calcular custos em tempo real com mais detalhamento
   const custoCalculado = useMemo(() => {
@@ -328,7 +386,9 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
     const dissidioValor = detalhesNucleo.dissidio;
 
     // Valores intermediários para visualização (mantidos para compatibilidade)
-    const custoBaseSemMargens = detalhesNucleo.salarioBase + detalhesNucleo.encargos;
+    // Base para despesas adm: salário + adicionais (sem remuneração estratégica) + encargos
+    const baseParaDespesasAdm = detalhesNucleo.salarioBase + detalhesNucleo.sobreAviso + detalhesNucleo.horasExtras + detalhesNucleo.adicionalNoturno;
+    const custoBaseSemMargens = baseParaDespesasAdm + detalhesNucleo.encargos;
     const custoComDespesas = custoBaseSemMargens + despesasAdmValor;
     const custoComLucro = custoComDespesas + lucroValor;
 
@@ -336,6 +396,17 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
     const custoComGerente = custoComLucro + gerenteValor;
     const custoComAccount = custoComGerente + accountValor;
     const custoComDissidio = precoSemImpostos + dissidioValor;
+
+    // Calcular desconto
+    const descontoPercentual = formData.descontoPercentual || 0;
+    const valorDesconto = custoComDissidio * descontoPercentual;
+    
+    console.log('🔍 Debug Desconto:', {
+      descontoPercentual,
+      custoComDissidio,
+      valorDesconto,
+      isNaN: isNaN(valorDesconto)
+    });
 
     return {
       custoBaseSemMargens,
@@ -349,12 +420,16 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
       lucroValor,
       gerenteValor,
       accountValor,
-      dissidioValor
+      dissidioValor,
+      desconto: valorDesconto
     };
   }, [formData, variaveisGlobais]);
 
-  // Preview de Total Encargos como no EncargosModal (quando não houver valor salvo)
+  // Preview de Total Encargos - recalcula sempre em tempo real
   const totalEncargosModalPreview = useMemo(() => {
+    console.log('💼 Card-Cálculos: Recalculando encargos em tempo real');
+
+    // Prioridade 2: Calcular em tempo real usando parâmetros configurados
     const salarioBase = formData.salarioBase || 0;
     const valorHora = salarioBase / 220;
     const remuneracaoEstrategica = formData.remuneracaoEstrategica || 0;
@@ -366,33 +441,54 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
       ? valorHora * (formData.adicionalNoturnoPercentual / 100) * (formData.adicionalNoturnoDias * formData.adicionalNoturnoHoras)
       : 0;
 
-    const baseCalculo = salarioBase + remuneracaoEstrategica + sobreAviso + horasExtras + adicionalNoturno;
-    if (baseCalculo === 0) return 0;
+    // Base a ser usada para encargos no Card-Cálculos: soma dos 4 itens exibidos no card
+    const baseEncargosCard = salarioBase + sobreAviso + horasExtras + adicionalNoturno;
+    if (baseEncargosCard === 0) return 0;
 
-    const percentualSesiSesc = (formData.encargos as any)?.sesiSescTerceiros ?? 7.0;
-    const sesiSescTerceiros = salarioBase * (percentualSesiSesc / 100);
+    // Usar valores configurados do modal se disponíveis, senão usar padrões
+    const percentualSesiSesc = (formData.encargos as any)?.terceiros || 7.0;
+    const sesiSescTerceiros = baseEncargosCard * (percentualSesiSesc / 100);
 
-    const seguroAcidente = (formData.encargos as any)?.seguroAcidente ?? 8.5;
+    const seguroAcidente = (formData.encargos as any)?.seguroAcidente || 8.5;
 
-    const percentualFgts = (formData.encargos as any)?.fgtsSalario ?? 8.0;
-    const fgtsSalario = salarioBase * (percentualFgts / 100);
+    const percentualFgts = (formData.encargos as any)?.fgts || 8.0;
+    const fgtsSalario = baseEncargosCard * (percentualFgts / 100);
 
-    const ferias = (salarioBase / 3) / 12;
-    const avisoPrevio = salarioBase / 12;
+    const ferias = (baseEncargosCard / 3) / 12;
+    const avisoPrevio = baseEncargosCard / 12;
     const adicionalAvisoPrevio = avisoPrevio / 10;
     const proporcFeriasAviso = avisoPrevio / 12;
-    const decimoTerceiro = salarioBase / 12;
+    const decimoTerceiro = baseEncargosCard / 12;
     const proporcDecimoAviso = avisoPrevio / 12;
     const fgtsProvisoes = (ferias + avisoPrevio + adicionalAvisoPrevio + proporcFeriasAviso + decimoTerceiro) * 0.08;
     const encargosProvisoes = (ferias + avisoPrevio + adicionalAvisoPrevio + decimoTerceiro) * 0.07;
     const multaFgts = (fgtsSalario + fgtsProvisoes) * 0.5; // assumindo projeto > 3 meses
-    const coberturaFerias = formData.considerarFerias ? ((salarioBase + (salarioBase * 0.4489)) / 12) : 0;
-    const inssPatronal = salarioBase * 0.20;
+    const coberturaFerias = formData.considerarFerias ? ((baseEncargosCard + (baseEncargosCard * 0.4489)) / 12) : 0;
+    const inssPatronal = baseEncargosCard * 0.20;
 
     const totalEncargos = sesiSescTerceiros + seguroAcidente + fgtsSalario + ferias +
       avisoPrevio + adicionalAvisoPrevio + proporcFeriasAviso + decimoTerceiro +
       proporcDecimoAviso + fgtsProvisoes + encargosProvisoes + multaFgts +
       coberturaFerias + inssPatronal;
+
+    console.log('💼 Card-Cálculos - Detalhamento completo:', {
+      baseEncargosCard,
+      sesiSescTerceiros,
+      seguroAcidente,
+      fgtsSalario,
+      ferias,
+      avisoPrevio,
+      adicionalAvisoPrevio,
+      proporcFeriasAviso,
+      decimoTerceiro,
+      proporcDecimoAviso,
+      fgtsProvisoes,
+      encargosProvisoes,
+      multaFgts,
+      coberturaFerias,
+      inssPatronal,
+      totalEncargos
+    });
 
     return totalEncargos;
   }, [
@@ -405,9 +501,8 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
     formData.adicionalNoturnoHoras,
     formData.adicionalNoturnoDias,
     formData.adicionalNoturnoPercentual,
-    (formData.encargos as any)?.sesiSescTerceiros,
-    (formData.encargos as any)?.seguroAcidente,
-    (formData.encargos as any)?.fgtsSalario
+    formData.encargos,
+    (formData.encargos as any)?.totalEncargos // Dependência específica para forçar recálculo
   ]);
 
   const handleInputChange = (field: keyof PlanilhaInterna | 'outros', value: any) => {
@@ -599,7 +694,7 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Formulário Principal */}
           <div className="lg:col-span-2">
-            <Tabs defaultValue="basico" className="w-full">
+            <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
               <TabsList className="grid w-full grid-cols-5">
                 <TabsTrigger 
                   value="basico"
@@ -640,7 +735,6 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                     <CardTitle className="text-lg">Informações Gerais</CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="space-y-2">
                         <Label htmlFor="nome">Nome da Planilha *</Label>
                         <Input
@@ -649,17 +743,6 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                           onChange={(e) => handleInputChange('nome', e.target.value)}
                           placeholder="Ex: Analista Sênior TI"
                         />
-                      </div>
-                      
-                      <div className="space-y-2">
-                        <Label htmlFor="titulo">Título (Opcional)</Label>
-                        <Input
-                          id="titulo"
-                          value={formData.titulo || ''}
-                          onChange={(e) => handleInputChange('titulo', e.target.value)}
-                          placeholder="Descrição detalhada do perfil"
-                        />
-                      </div>
                     </div>
 
                     <div className="space-y-2">
@@ -830,15 +913,6 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                     {/* Configuração de Encargos */}
                     <div className="bg-muted/50 p-4 rounded-lg">
                       <div className="flex items-center justify-between">
-                        <div>
-                          <h4 className="font-medium">Encargos Trabalhistas</h4>
-                          <p className="text-sm text-blue-600 dark:text-blue-400 italic">
-                            {formData.encargos?.totalEncargos 
-                              ? `Total configurado: ${formatCurrency(formData.encargos.totalEncargos)}`
-                              : 'Os encargos são padronizados e aplicados conforme definição da área financeira'
-                            }
-                          </p>
-                        </div>
                         <Button
                           type="button"
                           variant="outline"
@@ -949,6 +1023,16 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                           className="max-w-xs"
                         />
                       </div>
+                    </div>
+
+                    {/* Texto Explicativo */}
+                    <div className="mt-4 rounded-md border p-3 bg-muted/30 text-xs leading-relaxed text-muted-foreground">
+                      <p className="font-medium mb-1">Como calculamos estes itens (base 168h):</p>
+                      <ul className="list-disc pl-5 space-y-1">
+                        <li><span className="font-medium">Adicional Noturno</span>: (Salário Base/168) × (Percentual/100) × (Dias × Horas)</li>
+                        <li><span className="font-medium">Horas Extras</span>: (Salário Base/168) × (1 + Fator/100) × Horas</li>
+                        <li><span className="font-medium">Sobre Aviso</span>: (Salário Base/168) × 0,30 × Horas</li>
+                      </ul>
                     </div>
                     </CardContent>
                   </Card>
@@ -1066,6 +1150,19 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-4">
+                    {/* Mensagem informativa */}
+                    <div className="bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg border border-blue-200 dark:border-blue-800">
+                      <p className="text-sm text-blue-700 dark:text-blue-300">
+                        💡 <strong>Outros benefícios</strong> como: <strong>Mobilidade</strong>, <strong>Vale Alimentação</strong>, <strong>Cesta de Benefícios</strong> estão na aba{' '}
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('basico')}
+                          className="bg-orange-100 hover:bg-orange-200 text-orange-800 dark:bg-orange-900/30 dark:hover:bg-orange-900/50 dark:text-orange-200 font-medium cursor-pointer px-2 py-1 rounded transition-colors"
+                        >
+                          Básico
+                        </button>
+                      </p>
+                    </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className="space-y-2">
                         <Label>Confraternização (R$)</Label>
@@ -1089,16 +1186,6 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                         />
                       </div>
 
-                      <div className="space-y-2">
-                        <Label>Assistência Médica (R$)</Label>
-                        <Input
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={formData.assistenciaMedica || ''}
-                          onChange={(e) => handleInputChange('assistenciaMedica', parseFloat(e.target.value) || 0)}
-                        />
-                      </div>
 
                       <div className="space-y-2">
                         <Label>Kilometragem (R$)</Label>
@@ -1135,7 +1222,7 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                   </CardHeader>
                   <CardContent className="space-y-4">
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                      <div className="space-y-2">
+                      <div className={`space-y-2 p-3 rounded-lg transition-colors ${formData.valorAdicional && formData.valorAdicional > 0 ? 'bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800' : ''}`}>
                         <Label htmlFor="valorAdicional">Valor Adicional (R$)</Label>
                         <Input
                           id="valorAdicional"
@@ -1143,68 +1230,46 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                           min="0"
                           step="0.01"
                           value={formData.valorAdicional || ''}
-                          onChange={(e) => handleInputChange('valorAdicional', parseFloat(e.target.value) || 0)}
+                          onChange={(e) => {
+                            const numericValue = parseFloat(e.target.value) || 0;
+                            console.log('🔍 Valor numérico direto:', numericValue);
+                            console.log('🔍 Valor atual no formData:', formData.valorAdicional);
+                            
+                            // Debug adicional para verificar se o valor está sendo limitado
+                            if (numericValue > 1000) {
+                              console.log('🚨 VALOR ALTO DETECTADO:', numericValue);
+                            }
+                            
+                            handleInputChange('valorAdicional', numericValue);
+                            
+                            // Debug após a mudança
+                            setTimeout(() => {
+                              console.log('🔍 Valor após handleInputChange:', formData.valorAdicional);
+                            }, 100);
+                          }}
                           placeholder="0,00"
+                          className={formData.valorAdicional && formData.valorAdicional > 0 ? 'bg-blue-100 dark:bg-blue-800/30 border-blue-300 dark:border-blue-700' : ''}
                         />
                       </div>
 
-                      <div className="space-y-2">
-                        <Label htmlFor="descontoPercentual">Desconto (decimal)</Label>
+                      <div className={`space-y-2 p-3 rounded-lg transition-colors ${formData.descontoPercentual && formData.descontoPercentual > 0 ? 'bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800' : ''}`}>
+                        <Label htmlFor="descontoPercentual">Desconto (%)</Label>
                         <Input
                           id="descontoPercentual"
                           type="number"
                           min="0"
-                          max="1"
+                          max="100"
                           step="0.01"
-                          value={formData.descontoPercentual || ''}
-                          onChange={(e) => handleInputChange('descontoPercentual', parseFloat(e.target.value) || 1)}
-                          placeholder="Ex: 0,67 para 67% de desconto"
+                          value={formData.descontoPercentual ? (formData.descontoPercentual * 100) : ''}
+                          onChange={(e) => handleInputChange('descontoPercentual', (parseFloat(e.target.value) || 0) / 100)}
+                          placeholder="Ex: 33 para 33% de desconto"
+                          className={formData.descontoPercentual && formData.descontoPercentual > 0 ? 'bg-red-100 dark:bg-red-800/30 border-red-300 dark:border-red-700' : ''}
                         />
                       </div>
 
-                      <div className="space-y-2">
-                        <Label htmlFor="fatorVendaComercial">Fator Venda Comercial</Label>
-                        <select
-                          id="fatorVendaComercial"
-                          className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-                          value={formData.fatorVendaComercial || 1}
-                          onChange={(e) => handleInputChange('fatorVendaComercial', parseFloat(e.target.value) || 1)}
-                        >
-                          <option value={1}>1.0 (0%)</option>
-                          <option value={1.5}>1.5 (50%)</option>
-                          <option value={2}>2.0 (100%)</option>
-                          <option value={2.5}>2.5 (150%)</option>
-                          <option value={3}>3.0 (200%)</option>
-                        </select>
-                      </div>
                     </div>
 
-                    <div className="flex items-center space-x-2">
-                      <input
-                        id="aplicarFatorAjuste"
-                        type="checkbox"
-                        className="h-4 w-4 rounded border-gray-300 text-primary focus:ring-primary"
-                        checked={formData.fatorAjusteTotal !== 1}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            handleInputChange('fatorAjusteTotal', formData.fatorVendaComercial || 1);
-                          } else {
-                            handleInputChange('fatorAjusteTotal', 1);
-                          }
-                        }}
-                      />
-                      <Label htmlFor="aplicarFatorAjuste" className="text-sm">
-                        Aplicar fator de ajuste no total
-                      </Label>
-                    </div>
 
-                    <div className="bg-info/10 p-3 rounded-lg">
-                      <p className="text-sm text-muted-foreground">
-                        <strong>Valor Adicional:</strong> Valor fixo somado ao final do cálculo<br/>
-                        <strong>Desconto:</strong> Fator multiplicativo (1 = sem desconto, 0.67 = 33% desconto)<br/>
-                        <strong>Fator Venda:</strong> Multiplicador comercial aplicável no total final
-                      </p>
-                    </div>
                   </CardContent>
                 </Card>
               </TabsContent>
@@ -1230,7 +1295,7 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                       <h4 className="font-medium mb-3">Vale Transporte</h4>
                       <div className="flex items-center gap-4">
                         <div className="flex items-center gap-2">
-                          <input
+                        <input
                             id="usarVTSim"
                             type="radio"
                             name="usarValeTransporte"
@@ -1338,7 +1403,7 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                         <div className="flex items-center justify-between">
                           <div>
                             <p className="text-sm text-muted-foreground">
-                              Configure itens adicionais como Kit de Tecnologia e Kit de EPIs
+                              Configure itens adicionais clicando neste botão
                             </p>
                           </div>
                           <Button
@@ -1381,7 +1446,7 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                      {/* Despesas Administrativas */}
                     <div>
                       <h4 className="font-medium mb-3">Despesas Administrativas</h4>
-                      <p className="text-xs text-muted-foreground mb-3">Cálculo - Salário + Encargos * percentual aplicado</p>
+                      <p className="text-xs text-muted-foreground mb-3">Cálculo: (Salário Base + Adicionais + Encargos) × Percentual</p>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div className="space-y-2">
                           <Label>Percentual (%)</Label>
@@ -1507,7 +1572,7 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                      {/* Ajustes */}
                     <div>
                       <h4 className="font-medium mb-3">Ajustes Finais</h4>
-                      <p className="text-xs text-muted-foreground mb-3">Dissídio (%) - Percentual aplicado sobre o salário base para ajuste anual de remuneração. Só é calculado se o projeto cruzar janeiro seguinte, considerando o mês de início do projeto.</p>
+                      <p className="text-xs text-muted-foreground mb-3">Dissídio (%) - Percentual aplicado sobre o salário base para ajuste anual de remuneração. Só é calculado se o projeto cruzar janeiro seguinte E não começar em janeiro (mês base). Janeiro é considerado o mês base onde o valor já foi orçado.</p>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div className="space-y-2">
                           <Label>Dissídio (%)</Label>
@@ -1531,17 +1596,23 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                           <Input
                             type="number"
                             min="0"
-                            max="1"
-                            step="0.01"
-                            value={formData.descontoPercentual || ''}
-                            onChange={(e) => handleInputChange('descontoPercentual', parseFloat(e.target.value) || 1)}
-                            placeholder="1 = sem desconto, 0.95 = 5% desconto"
+                            max="100"
+                            step="0.1"
+                            value={formData.descontoPercentual ? (formData.descontoPercentual * 100).toFixed(1) : '0'}
+                            onChange={(e) => {
+                              const percentualDigitado = parseFloat(e.target.value) || 0;
+                              const percentualDecimal = percentualDigitado / 100; // Converter para decimal (5% = 0.05)
+                              handleInputChange('descontoPercentual', percentualDecimal);
+                            }}
+                            placeholder="Ex: 5 para 5% de desconto"
                           />
                           <div className="text-center bg-muted/50 p-2 rounded">
-                            <Badge variant="outline" className="text-sm">
-                              {formatCurrency(calcularMargensIntermediarias.custoComDissidio * (1 - (formData.descontoPercentual || 1)))}
-                            </Badge>
-                            <p className="text-xs text-muted-foreground mt-1">Desconto aplicado</p>
+                            <div className="space-y-1">
+                              <Badge variant="outline" className="text-sm">
+                                {formatCurrency(calcularMargensIntermediarias.custoComDissidio * (formData.descontoPercentual || 0))}
+                              </Badge>
+                              <p className="text-xs text-muted-foreground">Desconto aplicado ({((formData.descontoPercentual || 0) * 100).toFixed(1)}%)</p>
+                            </div>
                           </div>
                         </div>
                       </div>
@@ -1592,6 +1663,30 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                   </p>
                 </div>
 
+                {/* Valor do Desconto */}
+                {formData.descontoPercentual && formData.descontoPercentual > 0 && (
+                  <div className="text-center bg-red-50 dark:bg-red-900/20 p-3 rounded-lg border border-red-200 dark:border-red-800">
+                    <Badge variant="outline" className="text-lg px-4 py-2 mb-2 bg-red-100 text-red-800 border-red-300 dark:bg-red-800 dark:text-red-100 dark:border-red-600">
+                      {formatCurrency((calcularMargensIntermediarias as any).desconto || 0)}
+                    </Badge>
+                    <p className="text-sm text-red-700 dark:text-red-300">
+                      Desconto ({((formData.descontoPercentual || 0) * 100).toFixed(1)}%)
+                    </p>
+                  </div>
+                )}
+
+                {/* Valor da Cobertura de Férias */}
+                {formData.considerarFerias && (
+                  <div className="text-center bg-blue-50 dark:bg-blue-900/20 p-3 rounded-lg border border-blue-200 dark:border-blue-800">
+                    <Badge variant="outline" className="text-lg px-4 py-2 mb-2 bg-blue-100 text-blue-800 border-blue-300 dark:bg-blue-800 dark:text-blue-100 dark:border-blue-600">
+                      {formatCurrency(((formData.salarioBase || 0) + ((formData.salarioBase || 0) * 0.4489)) / 12)}
+                    </Badge>
+                    <p className="text-sm text-blue-700 dark:text-blue-300">
+                      Cobertura de Férias (Mensal)
+                    </p>
+                  </div>
+                )}
+
                 <Separator />
 
                 {/* Detalhamento da Remuneração */}
@@ -1614,6 +1709,12 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                       <div className="flex justify-between">
                         <span className="text-muted-foreground">Rem. Estratégica:</span>
                         <span className="font-medium">{formatCurrency((formData.mobilidade || 0) + (formData.valeAlimentacao || 0) + (formData.cestaBeneficios || 0))}</span>
+                      </div>
+                    )}
+                    {formData.valorAdicional && formData.valorAdicional > 0 && (
+                      <div className="flex justify-between rounded px-2 py-1 bg-blue-100 dark:bg-blue-900/20">
+                        <span className="text-blue-800 dark:text-blue-200">Valor Adicional:</span>
+                        <span className="font-medium text-blue-800 dark:text-blue-200">{formatCurrency(formData.valorAdicional)}</span>
                       </div>
                     )}
                   </div>
@@ -1647,14 +1748,6 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                         </div>
                       </div>
                     </div>
-                  <div className="mt-3 rounded-md border p-3 bg-muted/30 text-xs leading-relaxed text-muted-foreground">
-                    <p className="font-medium mb-1">Como calculamos estes itens (base 168h):</p>
-                    <ul className="list-disc pl-5 space-y-1">
-                      <li><span className="font-medium">Adicional Noturno</span>: (Salário Base/168) × (Percentual/100) × (Dias × Horas)</li>
-                      <li><span className="font-medium">Horas Extras</span>: (Salário Base/168) × (1 + Fator/100) × Horas</li>
-                      <li><span className="font-medium">Sobre Aviso</span>: (Salário Base/168) × 0,30 × Horas</li>
-                    </ul>
-                  </div>
                 </>
 
                 <Separator />
@@ -1664,12 +1757,14 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                   <h4 className="font-medium text-sm mb-2 text-destructive">💼 Encargos</h4>
                   <div className="space-y-2 text-sm">
                     <div className="flex justify-between">
-                      <span className="text-muted-foreground">Total Encargos (em tempo real)</span>
+                      <span className="text-muted-foreground">Total Encargos</span>
                       <span className="font-medium">
                         {formatCurrency(totalEncargosModalPreview)}
                       </span>
                     </div>
-                    <p className="text-xs text-muted-foreground">Usa parâmetros do modal e o salário atual</p>
+                    <p className="text-xs text-muted-foreground">
+                      Calculado automaticamente em tempo real
+                    </p>
                   </div>
                 </div>
 
@@ -1784,67 +1879,9 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
                     {/* Insumos Adicionais */}
                     {detalhesCalculados.insumosAdicionais > 0 && (
                       <div className="bg-blue-50 dark:bg-blue-950/20 p-2 rounded mt-2">
-                        <p className="text-xs text-blue-600 dark:text-blue-400 font-medium">Insumos Adicionais:</p>
-                        <div className="text-xs space-y-1 mt-1">
-                          {/* Kit de TI */}
-                          {(() => {
-                            const kitTI = formData.insumosDetalhamento?.insumosAdicionais?.kitTI;
-                            const totalKitTI = kitTI ? 
-                              Object.values(kitTI)
-                                .filter(item => item?.selecionado)
-                                .reduce((total, item) => total + (item.valor * item.quantidade), 0) : 0;
-                            if (totalKitTI > 0) {
-                              return (
                                 <div className="flex justify-between">
-                                  <span>Kit de TI:</span>
-                                  <span>{formatCurrency(totalKitTI)}</span>
-                                </div>
-                              );
-                            }
-                            return null;
-                          })()}
-                          
-                          {/* Kit de EPIs */}
-                          {(() => {
-                            const kitEPIs = formData.insumosDetalhamento?.insumosAdicionais?.kitEPIs;
-                            const totalKitEPIs = kitEPIs ? 
-                              Object.values(kitEPIs)
-                                .filter(item => item?.selecionado)
-                                .reduce((total, item) => total + (item.valor * item.quantidade), 0) : 0;
-                            if (totalKitEPIs > 0) {
-                              return (
-                                <div className="flex justify-between">
-                                  <span>Kit de EPIs:</span>
-                                  <span>{formatCurrency(totalKitEPIs)}</span>
-                                </div>
-                              );
-                            }
-                            return null;
-                          })()}
-                          
-                          {/* Programas de Segurança */}
-                          {(() => {
-                            const programas = formData.insumosDetalhamento?.insumosAdicionais?.programasSeguranca;
-                            const totalProgramas = programas ? 
-                              Object.values(programas)
-                                .filter(item => item?.selecionado)
-                                .reduce((total, item) => total + (item.valor * item.quantidade), 0) : 0;
-                            if (totalProgramas > 0) {
-                              return (
-                                <div className="flex justify-between">
-                                  <span>Programas de Segurança:</span>
-                                  <span>{formatCurrency(totalProgramas)}</span>
-                                </div>
-                              );
-                            }
-                            return null;
-                          })()}
-                          
-                          {/* Total dos Insumos Adicionais */}
-                          <div className="flex justify-between font-semibold pt-1 border-t">
-                            <span>Total Insumos Adicionais:</span>
-                            <span>{formatCurrency(detalhesCalculados.insumosAdicionais)}</span>
-                          </div>
+                          <span className="text-xs text-blue-600 dark:text-blue-400 font-medium">Insumos Adicionais:</span>
+                          <span className="text-xs font-semibold">{formatCurrency(detalhesCalculados.insumosAdicionais)}</span>
                         </div>
                       </div>
                     )}
@@ -2084,6 +2121,9 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
           <Card>
             <CardHeader>
               <CardTitle className="text-lg">Kit de Tecnologia (TI)</CardTitle>
+              <p className="text-xs text-blue-600 dark:text-blue-400 italic mt-2">
+                Consultar a área de Suporte de TI para obter valores atualizados
+              </p>
             </CardHeader>
             <CardContent className="space-y-4">
               {[
@@ -2258,6 +2298,9 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
           <Card>
             <CardHeader>
               <CardTitle className="text-lg">Kit de EPIs</CardTitle>
+              <p className="text-xs text-blue-600 dark:text-blue-400 italic mt-2">
+                Consultar a área Administrativa para obter valores atualizados
+              </p>
             </CardHeader>
             <CardContent className="space-y-4">
               {[
@@ -2395,6 +2438,9 @@ export const PlanilhaModal: React.FC<PlanilhaModalProps> = ({
           <Card>
             <CardHeader>
               <CardTitle className="text-lg">Programas de Segurança</CardTitle>
+              <p className="text-xs text-blue-600 dark:text-blue-400 italic mt-2">
+                Consultar a área Administrativa para obter valores atualizados
+              </p>
             </CardHeader>
             <CardContent className="space-y-4">
               {[

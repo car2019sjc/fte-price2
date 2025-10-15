@@ -28,6 +28,7 @@ import { VariaveisTab } from './VariaveisTab';
 import { ResumoTab } from './ResumoTab';
 // import { ConsolidadoTab } from './ConsolidadoTab';
 import { GlobalTab } from './GlobalTab';
+import FaturamentoModal from './FaturamentoModal';
 import { PlanilhaModal } from './PlanilhaModal';
 import { EncargosModal } from './EncargosModal';
 import { TimelineModal } from './TimelineModal';
@@ -71,6 +72,7 @@ export const MSPApp: React.FC = () => {
     consolidado: { aberto: false },
     gerencial: { aberto: false },
     timeline: { aberto: false },
+    faturamento: { aberto: false },
     outrasDespesas: { aberto: false }
   });
 
@@ -1018,6 +1020,14 @@ export const MSPApp: React.FC = () => {
     }));
   };
 
+  // === ABRIR FATURAMENTO ===
+  const handleAbrirFaturamento = () => {
+    setModals(prev => ({
+      ...prev,
+      faturamento: { aberto: true }
+    }));
+  };
+
   // === ABRIR OUTRAS DESPESAS ===
   const handleAbrirOutrasDespesas = () => {
     setModals(prev => ({
@@ -1403,7 +1413,11 @@ export const MSPApp: React.FC = () => {
         return null; // Temporariamente desabilitado
       case 'global':
         return (
-          <GlobalTab empresas={appState.empresas} />
+          <GlobalTab 
+            empresas={appState.empresas} 
+            onAbrirFaturamento={handleAbrirFaturamento}
+            onAbrirTimeline={handleAbrirTimeline}
+          />
         );
         
       default:
@@ -1701,6 +1715,40 @@ export const MSPApp: React.FC = () => {
         mesReferencia={mesReferencia}
         onMesChange={handleMesAbsolutoChange}
         perfisAtivosMensais={empresaAtual?.perfisAtivosMensais}
+      />
+
+      <FaturamentoModal
+        aberto={modals.faturamento.aberto}
+        onClose={() => handleFecharModal('faturamento')}
+        onSalvarFaturamento={(faturamento) => {
+          if (empresaAtual) {
+            const empresaAtualizada = {
+              ...empresaAtual,
+              faturamentoMensal: faturamento
+            };
+            handleSalvarEmpresa(empresaAtualizada);
+          }
+        }}
+        faturamentoExistentes={empresaAtual?.faturamentoMensal || []}
+        planilhasInternas={empresaAtual?.planilhasInternas || {}}
+        valorVendaPorMes={(() => {
+          // Calcular valores de venda por mês baseado nas planilhas
+          const valores: Record<number, number> = {};
+          if (empresaAtual?.planilhasInternas) {
+            Object.values(empresaAtual.planilhasInternas).forEach(planilha => {
+              if (planilha.projetoDuracaoMeses && planilha.projetoInicioMes) {
+                for (let i = 0; i < planilha.projetoDuracaoMeses; i++) {
+                  const mes = ((planilha.projetoInicioMes - 1 + i) % 12) + 1;
+                  const custoCalculado = custosCalculados[planilha.id || ''];
+                  if (custoCalculado) {
+                    valores[mes] = (valores[mes] || 0) + custoCalculado.valorVenda;
+                  }
+                }
+              }
+            });
+          }
+          return valores;
+        })()}
       />
 
       {/* Modal de Backup */}

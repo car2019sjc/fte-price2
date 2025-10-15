@@ -188,48 +188,6 @@ export const VariaveisTab: React.FC<VariaveisTabProps> = ({
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
 
-        {/* Configurações do Projeto */}
-        <Card className="shadow-professional">
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Calendar className="h-5 w-5 text-primary" />
-              Configurações do Projeto
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div>
-              <Label htmlFor="anoReferencia">Ano de Referência</Label>
-              <Input
-                id="anoReferencia"
-                type="number"
-                min="2020"
-                max="2030"
-                value={formData.anoReferencia || new Date().getFullYear()}
-                onChange={(e) => handleInputChange('anoReferencia', parseInt(e.target.value))}
-                placeholder="2024"
-              />
-              <p className="text-xs text-muted-foreground mt-1">
-                Ano base para cálculos e relatórios do projeto
-              </p>
-            </div>
-
-            <div>
-              <Label htmlFor="valorContrato">Valor do Contrato (Opcional)</Label>
-              <Input
-                id="valorContrato"
-                type="number"
-                step="0.01"
-                value={formData.valorContrato || ''}
-                onChange={(e) => handleInputChange('valorContrato', e.target.value)}
-                placeholder="0,00"
-              />
-              <p className="text-xs text-muted-foreground mt-1">
-                Valor total do contrato para análises de margem
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-
         {/* Benefícios Globais */}
         <Card className="shadow-professional">
           <CardHeader>
@@ -277,10 +235,13 @@ export const VariaveisTab: React.FC<VariaveisTabProps> = ({
                   value={formData.assistenciaMedica || ''}
                   onChange={(e) => handleInputChange('assistenciaMedica', e.target.value)}
                 />
+                <p className="text-xs text-blue-600 dark:text-blue-400 italic">
+                  Padrão até 30 anos: R$ 174,50
+                </p>
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="ixer">Isenção de IR (IXER)</Label>
+                <Label htmlFor="ixer">IXER</Label>
                 <Input
                   id="ixer"
                   type="number"
@@ -307,7 +268,7 @@ export const VariaveisTab: React.FC<VariaveisTabProps> = ({
         </Card>
 
         {/* Tributos */}
-        <Card className="shadow-professional lg:col-span-2">
+        <Card className="shadow-professional">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Receipt className="h-5 w-5 text-destructive" />
@@ -315,7 +276,7 @@ export const VariaveisTab: React.FC<VariaveisTabProps> = ({
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label htmlFor="iss">ISS (%)</Label>
                 <Input
@@ -415,14 +376,6 @@ export const VariaveisTab: React.FC<VariaveisTabProps> = ({
                     </p>
                     <p className="text-sm font-medium text-destructive/80">
                       Total de Tributos
-                    </p>
-                    <div className="mt-2">
-                      <Badge className="bg-success text-success-foreground text-xs">
-                        ✓ Aplicado automaticamente
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1">
-                      em todas as planilhas
                     </p>
                   </div>
                 </div>

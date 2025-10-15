@@ -359,6 +359,9 @@ export interface ModalState {
   timeline: {
     aberto: boolean;
   };
+  faturamento: {
+    aberto: boolean;
+  };
   outrasDespesas: {
     aberto: boolean;
   };

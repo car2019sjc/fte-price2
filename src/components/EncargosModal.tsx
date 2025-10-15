@@ -74,6 +74,37 @@ export const EncargosModal: React.FC<EncargosModalProps> = ({
 const formatCurrency = (value: number) => 
     new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value);
 
+  // Função para atualizar valores automaticamente (mesma lógica do botão "Atualizar Valores")
+  const atualizarValoresAutomaticamente = () => {
+    console.log('🔄 Atualizando valores automaticamente da base de cálculo dos encargos');
+    
+    // Priorizar o valor da planilha atual
+    const novoSalarioBase = planilha?.salarioBase || 0;
+    const novoConsiderarFerias = !!planilha?.considerarFerias;
+    
+    console.log('🔄 Atualizando valores automaticamente:', {
+      planilhaSalarioBase: planilha?.salarioBase || 0,
+      salarioBaseLiveAtual: salarioBaseLive,
+      novoSalarioBase: novoSalarioBase,
+      planilhaConsiderarFerias: planilha?.considerarFerias,
+      novoConsiderarFerias: novoConsiderarFerias
+    });
+    
+    setSalarioBaseLive(novoSalarioBase);
+    setConsiderarFeriasLive(novoConsiderarFerias);
+    
+    // Forçar re-render do componente para recalcular todos os valores
+    setForceUpdate(prev => prev + 1);
+    
+    console.log('✅ Valores atualizados automaticamente:', {
+      novoSalarioBase: novoSalarioBase,
+      remuneracaoEstrategica: planilha?.remuneracaoEstrategica || 0,
+      sobreAvisoHoras: planilha?.sobreAvisoHoras || 0,
+      horasExtrasHoras: planilha?.horasExtrasHoras || 0,
+      adicionalNoturnoHoras: planilha?.adicionalNoturnoHoras || 0
+    });
+  };
+
   // ✅ Base de cálculo recalculada reativamente com useMemo
   const { salarioBase, baseCalculo, sobreAviso, horasExtras, adicionalNoturno, remuneracaoEstrategica } = useMemo(() => {
     const salarioBase = salarioBaseLive || 0;
@@ -118,40 +149,39 @@ const formatCurrency = (value: number) =>
     }
   }, [planilha?.encargos, open]);
 
-  // ✅ CORRIGIDO: Priorizar localStorage sobre planilha.salarioBase
+  // Inicializar com valores da planilha quando o modal abrir
   useEffect(() => {
     if (!open) return;
     
     console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
     console.log(`🚀 EncargosModal ABERTO - Inicializando valores`);
+    console.log(`📦 planilha?.salarioBase: ${planilha?.salarioBase}`);
     console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
     
-    // PRIORIDADE 1: Verificar localStorage primeiro (valor mais recente)
-    const tempSalarioBase = localStorage.getItem('msp_temp_salario_base');
-    const tempConsiderarFerias = localStorage.getItem('msp_temp_considerar_ferias');
-    
-    console.log(`📦 localStorage.msp_temp_salario_base: ${tempSalarioBase}`);
-    console.log(`📦 planilha?.salarioBase: ${planilha?.salarioBase}`);
-    console.log(`📦 salarioBaseLive atual: ${salarioBaseLive}`);
-    
-    if (tempSalarioBase) {
-      const valorTemp = Number(tempSalarioBase);
-      console.log(`✅ USANDO localStorage: R$ ${valorTemp.toFixed(2)} (IGNORANDO planilha: R$ ${(planilha?.salarioBase || 0).toFixed(2)})`);
-      setSalarioBaseLive(valorTemp);
-      setForceUpdate(prev => prev + 1); // Forçar recálculo imediato
-    } else if (planilha?.salarioBase !== undefined) {
-      console.log(`⚠️ localStorage vazio - Usando salário da planilha: R$ ${planilha.salarioBase.toFixed(2)}`);
+    // Sempre usar o salário atual da planilha
+    if (planilha?.salarioBase !== undefined) {
+      console.log(`✅ Usando salário da planilha: R$ ${planilha.salarioBase.toFixed(2)}`);
       setSalarioBaseLive(planilha.salarioBase);
+      setForceUpdate(prev => prev + 1);
     }
     
-    if (tempConsiderarFerias !== null) {
-      setConsiderarFeriasLive(tempConsiderarFerias === 'true');
-    } else {
       setConsiderarFeriasLive(!!planilha?.considerarFerias);
-    }
     
     console.log(`━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`);
   }, [planilha?.salarioBase, planilha?.considerarFerias, open]);
+
+  // ✨ NOVO: Atualização automática dos valores quando o modal abrir
+  useEffect(() => {
+    if (open && planilha) {
+      // Pequeno delay para garantir que todos os estados estejam inicializados
+      const timeoutId = setTimeout(() => {
+        console.log('🔄 Executando atualização automática dos valores...');
+        atualizarValoresAutomaticamente();
+      }, 100);
+      
+      return () => clearTimeout(timeoutId);
+    }
+  }, [open, planilha?.salarioBase, planilha?.considerarFerias]);
 
   // ✨ NOVO: Escutar mudanças do salário base em tempo real do PlanilhaModal
   useEffect(() => {
@@ -330,22 +360,25 @@ const formatCurrency = (value: number) =>
       };
     }
 
-    // 2.2 - SESI/SESC/Terceiros/Fat. Prev. (percentual editável sobre salário base)
+    // Base para encargos alinhada ao card: salário + sobre aviso + horas extras + adicional noturno
+    const baseEncargos = salarioBase + sobreAviso + horasExtras + adicionalNoturno;
+
+    // 2.2 - SESI/SESC/Terceiros/Fat. Prev. (percentual editável sobre a base de encargos)
     const percentualSesiSesc = encargosData.terceiros || 7.0;
-    const sesiSescTerceiros = salarioBase * (percentualSesiSesc / 100);
+    const sesiSescTerceiros = baseEncargos * (percentualSesiSesc / 100);
 
     // 2.3 - Seguro Acidente (valor editável)
     const seguroAcidente = encargosData.seguroAcidente || SEGURO_ACIDENTE_FIXO;
 
-    // 2.4 - FGTS sobre salário (percentual editável sobre salário base)
+    // 2.4 - FGTS sobre a base (percentual editável sobre a base de encargos)
     const percentualFgts = encargosData.fgts || 8.0;
-    const fgtsSalario = salarioBase * (percentualFgts / 100);
+    const fgtsSalario = baseEncargos * (percentualFgts / 100);
 
-    // 2.5 - Férias ((salário/3)/12 - fixo)
-    const ferias = (salarioBase / 3) / 12;
+    // 2.5 - Férias (base/3)/12 - fixo
+    const ferias = (baseEncargos / 3) / 12;
 
-    // 2.6 - Aviso Prévio (salário/12 - fixo)
-    const avisoPrevio = salarioBase / 12;
+    // 2.6 - Aviso Prévio (base/12 - fixo)
+    const avisoPrevio = baseEncargos / 12;
 
     // 2.6.1 - Adicional sobre aviso prévio (aviso prévio/10 - fixo)
     const adicionalAvisoPrevio = avisoPrevio / 10;
@@ -353,8 +386,8 @@ const formatCurrency = (value: number) =>
     // 2.6.2 - Proporc Férias s/ Aviso Prévio (aviso prévio/12 - fixo)
     const proporcFeriasAviso = avisoPrevio / 12;
 
-    // 2.7 - 13º Salário (salário/12 - fixo)
-    const decimoTerceiro = salarioBase / 12;
+    // 2.7 - 13º Salário (base/12 - fixo)
+    const decimoTerceiro = baseEncargos / 12;
 
     // 2.7.1 - Proporc 13º Salário s/ Aviso Prévio (aviso prévio/12 - fixo)
     const proporcDecimoAviso = avisoPrevio / 12;
@@ -372,12 +405,12 @@ const formatCurrency = (value: number) =>
     const multaFgts = duracaoProjetoMeses > 3 ? (fgtsSalario + fgtsProvisoes) * 0.5 : 0;
 
     // 2.12 - Cobertura de férias: considerar quando habilitado na planilha (sempre em tempo real)
-    const coberturaFerias = considerarFeriasLive ? ((salarioBase + (salarioBase * 0.4489)) / 12) : 0;
+    const coberturaFerias = considerarFeriasLive ? ((baseEncargos + (baseEncargos * 0.4489)) / 12) : 0;
     
     console.log('🏖️ EncargosModal: Cobertura de férias - considerarFeriasLive:', considerarFeriasLive, 'valor:', coberturaFerias);
 
-    // 2.14 - INSS patronal (20,00% sobre salário base)
-    const inssPatronal = salarioBase * 0.20;
+    // 2.14 - INSS patronal (20,00% sobre a base de encargos)
+    const inssPatronal = baseEncargos * 0.20;
 
     // Total
     const totalEncargos = sesiSescTerceiros + seguroAcidente + fgtsSalario + ferias + 
@@ -385,7 +418,7 @@ const formatCurrency = (value: number) =>
                          decimoTerceiro + proporcDecimoAviso + fgtsProvisoes + 
                          encargosProvisoes + multaFgts + coberturaFerias + inssPatronal;
 
-    const percentualTotal = salarioBase > 0 ? (totalEncargos / salarioBase) * 100 : 0;
+    const percentualTotal = baseEncargos > 0 ? (totalEncargos / baseEncargos) * 100 : 0;
 
     // Debug: Log dos cálculos detalhados
     console.log('🧮 EncargosModal: Cálculos detalhados:', {
@@ -445,25 +478,25 @@ const formatCurrency = (value: number) =>
       return;
     }
 
-    // Preparar objeto de encargos com total calculado
-    const encargosCompletos: EncargosDetalhados = {
+    // Salvar apenas os parâmetros configuráveis (percentuais editáveis)
+    const encargosParametros: EncargosDetalhados = {
       ...encargosData,
-      totalEncargos: encargosCalculados.totalEncargos
+      // NÃO salvar totalEncargos - será sempre calculado em tempo real
     };
 
     const planilhaAtualizada: PlanilhaInterna = {
       ...planilha,
-      encargos: encargosCompletos,
+      encargos: encargosParametros,
       ultimaAtualizacao: new Date().toISOString()
     };
 
-    console.log(`💼 EncargosModal: Salvando encargos - Total: R$ ${encargosCalculados.totalEncargos.toFixed(2)}`);
+    console.log(`💼 EncargosModal: Salvando parâmetros de encargos (cálculo automático ativado)`);
     
     onSalvar(planilhaKey, planilhaAtualizada);
     
     toast({
-      title: "✅ Encargos salvos com sucesso",
-      description: `Total de encargos: ${formatCurrency(encargosCalculados.totalEncargos)} (${encargosCalculados.percentualTotal.toFixed(2)}%)`,
+      title: "✅ Parâmetros salvos com sucesso",
+      description: `Encargos serão calculados automaticamente: ${formatCurrency(encargosCalculados.totalEncargos)} (${encargosCalculados.percentualTotal.toFixed(2)}%)`,
     });
     
     onClose();
@@ -522,53 +555,15 @@ const formatCurrency = (value: number) =>
               </div>
             </div>
             <Separator className="my-4" />
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div className="text-center">
-                <p className="text-sm text-muted-foreground">Total Encargos ({encargosCalculados.percentualTotal.toFixed(2)}%)</p>
-                <Badge className="bg-success text-success-foreground text-lg px-4 py-2">
-                  {formatCurrency(encargosCalculados.totalEncargos)}
-                </Badge>
-              </div>
-              <div className="text-center">
+            <div className="flex justify-center">
                 <Button 
-                  onClick={() => {
-                    // Força a atualização completa dos valores em tempo real
-                    console.log('🔄 Atualizando valores da base de cálculo dos encargos');
-                    
-                    // Priorizar o valor da planilha atual
-                    const novoSalarioBase = planilha?.salarioBase || 0;
-                    const novoConsiderarFerias = !!planilha?.considerarFerias;
-                    
-                    console.log('🔄 Atualizando valores manualmente:', {
-                      planilhaSalarioBase: planilha?.salarioBase || 0,
-                      salarioBaseLiveAtual: salarioBaseLive,
-                      novoSalarioBase: novoSalarioBase,
-                      planilhaConsiderarFerias: planilha?.considerarFerias,
-                      novoConsiderarFerias: novoConsiderarFerias
-                    });
-                    
-                    setSalarioBaseLive(novoSalarioBase);
-                    setConsiderarFeriasLive(novoConsiderarFerias);
-                    
-                    // Forçar re-render do componente para recalcular todos os valores
-                    setForceUpdate(prev => prev + 1);
-                    
-                    console.log('✅ Valores atualizados:', {
-                      novoSalarioBase: novoSalarioBase,
-                      remuneracaoEstrategica: planilha?.remuneracaoEstrategica || 0,
-                      sobreAvisoHoras: planilha?.sobreAvisoHoras || 0,
-                      horasExtrasHoras: planilha?.horasExtrasHoras || 0,
-                      adicionalNoturnoHoras: planilha?.adicionalNoturnoHoras || 0
-                    });
-                  }}
+                  onClick={atualizarValoresAutomaticamente}
                   variant="outline" 
                   size="sm"
-                  className="w-full"
                 >
                   <RefreshCw className="mr-2 h-4 w-4" />
                   Atualizar Valores
                 </Button>
-              </div>
             </div>
           </CardContent>
         </Card>
@@ -729,39 +724,113 @@ const formatCurrency = (value: number) =>
                 </div>
               </div>
 
-              <Separator className="my-4" />
-
-              {/* Total Final */}
-              <div className="bg-primary/5 p-4 rounded-lg">
-                <div className="flex justify-between items-center">
-                  <span className="text-lg font-semibold text-primary">Total Encargos</span>
-                  <div className="flex items-center gap-4">
-                    <Badge className="bg-primary text-primary-foreground text-lg px-6 py-2">
-                      {formatCurrency(encargosCalculados.totalEncargos)}
-                    </Badge>
-                    <Badge variant="outline" className="text-lg px-4 py-2">
-                      {encargosCalculados.percentualTotal.toFixed(2)}%
-                    </Badge>
-                  </div>
-                </div>
-              </div>
             </div>
           </CardContent>
         </Card>
 
-        {/* Resumo Final */}
-        <Card className="bg-primary/5 border-primary/20">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="font-semibold text-primary">Total Geral de Encargos</h3>
-                <p className="text-sm text-muted-foreground">
-                  Será utilizado prioritariamente nos cálculos da planilha
-                </p>
+        {/* Card de Resumo/Totais */}
+        <Card className="border-2 border-primary/30 bg-gradient-to-br from-primary/5 to-primary/10">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-lg flex items-center gap-2">
+              <Calculator className="h-5 w-5 text-primary" />
+              Resumo dos Encargos
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {/* Detalhamento da Soma */}
+            <div className="bg-white/70 dark:bg-gray-800/70 p-4 rounded-lg space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">2.2 - SESI/SESC/Terceiros</span>
+                <span className="font-medium">{formatCurrency(encargosCalculados.sesiSescTerceiros)}</span>
               </div>
-              <Badge className="bg-primary text-primary-foreground text-xl px-6 py-3">
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">2.3 - Seguro Acidente</span>
+                <span className="font-medium">{formatCurrency(encargosCalculados.seguroAcidente)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">2.4 - FGTS sobre salário</span>
+                <span className="font-medium">{formatCurrency(encargosCalculados.fgtsSalario)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">2.5 - Férias</span>
+                <span className="font-medium">{formatCurrency(encargosCalculados.ferias)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">2.6 - Aviso Prévio</span>
+                <span className="font-medium">{formatCurrency(encargosCalculados.avisoPrevio)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">2.6.1 - Adicional aviso prévio</span>
+                <span className="font-medium">{formatCurrency(encargosCalculados.adicionalAvisoPrevio)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">2.6.2 - Proporc Férias Aviso</span>
+                <span className="font-medium">{formatCurrency(encargosCalculados.proporcFeriasAviso)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">2.7 - 13º Salário</span>
+                <span className="font-medium">{formatCurrency(encargosCalculados.decimoTerceiro)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">2.7.1 - Proporc 13º Aviso</span>
+                <span className="font-medium">{formatCurrency(encargosCalculados.proporcDecimoAviso)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">2.8 - FGTS sobre provisões</span>
+                <span className="font-medium">{formatCurrency(encargosCalculados.fgtsProvisoes)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">2.9 - Encargos sobre provisões</span>
+                <span className="font-medium">{formatCurrency(encargosCalculados.encargosProvisoes)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">2.9 - Multa FGTS</span>
+                <span className="font-medium">{formatCurrency(encargosCalculados.multaFgts)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">2.12 - Cobertura de férias</span>
+                <span className="font-medium">{formatCurrency(encargosCalculados.coberturaFerias)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-muted-foreground">2.14 - INSS patronal</span>
+                <span className="font-medium">{formatCurrency(encargosCalculados.inssPatronal)}</span>
+              </div>
+              
+              <Separator className="my-2" />
+              
+              {/* Total */}
+              <div className="flex justify-between items-center pt-2">
+                <span className="font-bold text-primary text-base">TOTAL GERAL</span>
+                <Badge className="bg-primary text-primary-foreground text-lg px-4 py-2">
                 {formatCurrency(encargosCalculados.totalEncargos)}
               </Badge>
+              </div>
+            </div>
+
+            {/* Resumo em Cards */}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {/* Percentual */}
+              <div className="bg-white/50 dark:bg-gray-800/50 p-4 rounded-lg text-center">
+                <p className="text-sm text-muted-foreground mb-2">Percentual Total</p>
+                <Badge variant="outline" className="text-xl px-6 py-3 border-2 border-primary">
+                  {encargosCalculados.percentualTotal.toFixed(2)}%
+                </Badge>
+              </div>
+
+              {/* Base de Cálculo */}
+              <div className="bg-white/50 dark:bg-gray-800/50 p-4 rounded-lg text-center">
+                <p className="text-sm text-muted-foreground mb-2">Base de Cálculo</p>
+                <Badge variant="secondary" className="text-xl px-6 py-3">
+                  {formatCurrency(salarioBase + sobreAviso + horasExtras + adicionalNoturno)}
+                </Badge>
+              </div>
+            </div>
+
+            {/* Informação adicional */}
+            <div className="p-3 bg-blue-50 dark:bg-blue-950/30 border border-blue-200 dark:border-blue-800 rounded-lg">
+              <p className="text-sm text-blue-800 dark:text-blue-200 text-center">
+                ℹ️ Este valor será utilizado automaticamente nos cálculos da planilha
+              </p>
             </div>
           </CardContent>
         </Card>

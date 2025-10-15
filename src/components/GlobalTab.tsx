@@ -12,6 +12,8 @@ import { Empresa } from '../types';
 
 interface GlobalTabProps {
   empresas: Empresa[];
+  onAbrirFaturamento?: () => void;
+  onAbrirTimeline?: () => void;
 }
 
 interface DadosMensaisEmpresa {
@@ -34,10 +36,12 @@ const MESES = [
   'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'
 ];
 
-export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
+export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas, onAbrirFaturamento, onAbrirTimeline }) => {
   const [empresasExpandidas, setEmpresasExpandidas] = useState<Set<string>>(new Set());
   const [todasExpandidas, setTodasExpandidas] = useState(false);
   const [modalCalculosAberto, setModalCalculosAberto] = useState(false);
+  const [modalDetalhesEmpresaAberto, setModalDetalhesEmpresaAberto] = useState(false);
+  const [empresaSelecionada, setEmpresaSelecionada] = useState<string | null>(null);
 
   const formatCurrency = (value: number) => 
     new Intl.NumberFormat('pt-BR', { 
@@ -71,6 +75,11 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
   const colapsarTodas = () => {
     setEmpresasExpandidas(new Set());
     setTodasExpandidas(false);
+  };
+
+  const abrirDetalhesEmpresa = (empresaId: string) => {
+    setEmpresaSelecionada(empresaId);
+    setModalDetalhesEmpresaAberto(true);
   };
 
   const dadosMensais = useMemo((): DadosMensaisEmpresa[] => {
@@ -212,6 +221,7 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
     let totalFTEs = 0;
     let totalPerfis = 0;
     let mesesComDados = 0;
+    let somaCustoPorFTE = 0; // Nova variável para somar custo/FTE de cada empresa
     
     empresas.forEach(empresa => {
       // Faturamento
@@ -225,9 +235,19 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
       }
       
       // FTEs e Perfis
+      let ftesEmpresa = 0;
       if (empresa.perfis) {
-        totalFTEs += empresa.perfis.reduce((sum, p) => sum + (p?.ftes || 0), 0);
+        ftesEmpresa = empresa.perfis.reduce((sum, p) => sum + (p?.ftes || 0), 0);
+        totalFTEs += ftesEmpresa;
         totalPerfis += empresa.perfis.filter(p => p?.ativo).length;
+      }
+      
+      // Calcular custo/FTE desta empresa e somar
+      const despesasEmpresa = empresa.despesasMensais ? 
+        empresa.despesasMensais.reduce((sum, d) => sum + (d?.valor || 0), 0) : 0;
+      
+      if (ftesEmpresa > 0) {
+        somaCustoPorFTE += despesasEmpresa / ftesEmpresa;
       }
       
       // Meses com dados
@@ -240,7 +260,7 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
     
     const diferencaGlobal = totalFaturamentoGlobal - totalDespesasGlobal;
     const margemGlobal = totalFaturamentoGlobal > 0 ? (diferencaGlobal / totalFaturamentoGlobal) * 100 : 0;
-    const custoMedioPorFTE = totalFTEs > 0 ? totalDespesasGlobal / totalFTEs : 0;
+    const custoMedioPorFTE = empresasAtivas > 0 ? somaCustoPorFTE / empresasAtivas : 0;
     
     return {
       totalEmpresas,
@@ -258,8 +278,8 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
 
   return (
     <div className="space-y-8">
-      {/* Header Redesenhado - Mais Criativo e Informativo */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-blue-950/30 dark:via-indigo-950/30 dark:to-purple-950/30 border-2 border-blue-200/50 dark:border-blue-800/50">
+      {/* Header Redesenhado - REMOVIDO - Exibir apenas Portfólio de Empresas */}
+      {false && <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-blue-50 via-indigo-50 to-purple-50 dark:from-blue-950/30 dark:via-indigo-950/30 dark:to-purple-950/30 border-2 border-blue-200/50 dark:border-blue-800/50">
         {/* Background Pattern */}
         <div className="absolute inset-0 bg-grid-white/10 [mask-image:linear-gradient(0deg,white,rgba(255,255,255,0.6))]"></div>
         <div className="absolute top-0 right-0 w-96 h-96 bg-gradient-to-bl from-blue-400/20 to-purple-400/20 rounded-full blur-3xl"></div>
@@ -279,12 +299,12 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
               </div>
               <div>
                 <div className="flex items-center gap-4 mb-2">
-                  <h1 className="text-4xl font-bold bg-gradient-to-r from-blue-600 via-purple-600 to-indigo-600 bg-clip-text text-transparent">
+                  <h1 className="text-2xl font-bold text-black dark:text-white">
                     Consolidado Global
                   </h1>
                   <div className="flex items-center gap-2">
-                    <div className="px-4 py-2 rounded-xl bg-gradient-to-r from-blue-500/20 to-purple-500/20 border border-blue-300/50 backdrop-blur-sm">
-                      <span className="text-lg font-bold text-blue-700 dark:text-blue-300">
+                    <div className="px-2 py-1 rounded-xl bg-orange-100 dark:bg-orange-900/30 border border-orange-300 dark:border-orange-700 backdrop-blur-sm">
+                      <span className="text-sm font-bold text-orange-800 dark:text-orange-200">
                         {new Date().getFullYear()}
                       </span>
                     </div>
@@ -294,16 +314,16 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
                     </Badge>
                   </div>
                 </div>
-                <p className="text-lg text-muted-foreground font-medium">
+                <p className="text-sm text-muted-foreground font-medium">
                   Visão Estratégica Multi-Empresarial • Performance em Tempo Real
                 </p>
                 <div className="flex items-center gap-4 mt-2 text-sm text-muted-foreground">
                   <div className="flex items-center gap-1">
-                    <Building2 className="h-4 w-4" />
+                    <Building2 className="h-3 w-3" />
                     <span>{estatisticasGlobais.empresasAtivas} de {estatisticasGlobais.totalEmpresas} empresas ativas</span>
                   </div>
                   <div className="flex items-center gap-1">
-                    <Calendar className="h-4 w-4" />
+                    <Calendar className="h-3 w-3" />
                     <span>Período de {estatisticasGlobais.mesesComDados} meses</span>
                   </div>
                 </div>
@@ -315,7 +335,26 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <div className="text-center p-3 rounded-lg bg-white/70 dark:bg-gray-800/70 backdrop-blur-sm border border-white/30 hover:bg-white/85 transition-all cursor-help shadow-sm">
+                    <div className="text-center p-3 rounded-lg bg-white/70 dark:bg-gray-800/70 backdrop-blur-sm border border-white/30 hover:bg-white/85 transition-all cursor-help shadow-sm relative group">
+                      <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={onAbrirFaturamento}
+                                className="h-6 w-6 p-0 bg-green-100 hover:bg-green-200 dark:bg-green-900/30 dark:hover:bg-green-900/50 transition-all duration-200"
+                              >
+                                <BarChart3 className="h-3 w-3 text-green-600" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              <p>Ver Timeline de Faturamento</p>
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      </div>
                       <div className="flex items-center justify-center mb-2">
                         <div className="p-1.5 rounded-md bg-green-100 dark:bg-green-900/30">
                           <DollarSign className="h-4 w-4 text-green-600" />
@@ -420,8 +459,8 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
                       <p className="font-semibold text-orange-600">🏆 Custo Médio por FTE</p>
                       <p className="text-sm">Custo operacional médio por Full Time Equivalent.</p>
                       <div className="bg-muted p-2 rounded text-xs font-mono">
-                        <p>Custo/FTE = Total Despesas / Total FTEs</p>
-                        <p>= {formatCurrency(estatisticasGlobais.totalDespesasGlobal)} / {estatisticasGlobais.totalFTEs.toFixed(1)}</p>
+                        <p>Custo/FTE = Soma(Custo Empresa / FTE Empresa) / Total Empresas</p>
+                        <p>= Média dos custos por FTE de cada empresa</p>
                       </div>
                     </div>
                   </TooltipContent>
@@ -800,249 +839,161 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
             </div>
           </div>
         </div>
-      </div>
+      </div>}
 
-      {Object.entries(dadosPorEmpresa).map(([empresaId, dadosEmpresa]) => {
-        // Calcular estatísticas da empresa
-        const totalFaturamento = dadosEmpresa.reduce((sum, d) => sum + d.faturamento, 0);
-        const totalDespesas = dadosEmpresa.reduce((sum, d) => sum + d.despesas, 0);
-        const totalDiferenca = totalFaturamento - totalDespesas;
-        const margemMedia = totalFaturamento > 0 ? (totalDiferenca / totalFaturamento) * 100 : 0;
-        const mesesComDados = dadosEmpresa.filter(d => d.faturamento > 0 || d.despesas > 0).length;
+      {/* Seção de Empresas Redesenhada - Design Moderno e Interativo */}
+      <div className="space-y-6">
+        <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600">
+              <Building2 className="h-5 w-5 text-white" />
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-foreground">Portfólio de Empresas</h2>
+              <p className="text-sm text-muted-foreground">Análise detalhada e métricas de performance</p>
+            </div>
+          </div>
+        </div>
 
-        const isExpanded = empresasExpandidas.has(empresaId);
+        <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-6">
+          {Object.entries(dadosPorEmpresa).map(([empresaId, dadosEmpresa]) => {
+            // Calcular estatísticas da empresa
+            const totalFaturamento = dadosEmpresa.reduce((sum, d) => sum + d.faturamento, 0);
+            const totalDespesas = dadosEmpresa.reduce((sum, d) => sum + d.despesas, 0);
+            const totalDiferenca = totalFaturamento - totalDespesas;
+            const margemMedia = totalFaturamento > 0 ? (totalDiferenca / totalFaturamento) * 100 : 0;
+            const mesesComDados = dadosEmpresa.filter(d => d.faturamento > 0 || d.despesas > 0).length;
 
-        return (
-          <Card key={empresaId} className="shadow-professional border-0 bg-gradient-to-br from-card to-card/50 backdrop-blur-sm">
-            <CardHeader 
-              className="pb-4 cursor-pointer hover:bg-muted/20 transition-colors"
-              onClick={() => toggleEmpresa(empresaId)}
-            >
-              <div className="flex items-center justify-between">
-                <CardTitle className="flex items-center gap-3 text-2xl">
-                  <div className="p-2 rounded-lg bg-primary/10">
-                    <Building2 className="h-6 w-6 text-primary" />
+            // Calcular FTEs da empresa e Faturamento por FTE/mês
+            const empresa = empresas.find(e => e.id === empresaId);
+            const ftesEmpresa = empresa?.perfis?.reduce((sum, p) => sum + (p?.ftes || 0), 0) || 0;
+            const faturamentoPorFTEMes = (ftesEmpresa > 0 && mesesComDados > 0) 
+              ? totalFaturamento / ftesEmpresa / mesesComDados 
+              : 0;
+
+            const isExpanded = empresasExpandidas.has(empresaId);
+
+            return (
+              <Card key={empresaId} className="group relative overflow-hidden border-0 bg-gradient-to-br from-white to-gray-50/50 dark:from-gray-800 dark:to-gray-900/50 backdrop-blur-sm shadow-lg hover:shadow-xl transition-all duration-300 hover:scale-[1.02]">
+                {/* Background Pattern */}
+                <div className="absolute inset-0 bg-gradient-to-br from-blue-500/5 via-purple-500/5 to-indigo-500/5 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+                
+                <CardHeader className="relative pb-4">
+                  <div className="flex items-start justify-between mb-4">
+                    <div className="flex items-center gap-3">
+                      <div className="p-3 rounded-xl bg-gradient-to-br from-blue-500 to-purple-600 shadow-lg group-hover:shadow-xl transition-shadow duration-300">
+                        <Building2 className="h-6 w-6 text-white" />
+                      </div>
+                      <div>
+                        <CardTitle className="text-lg font-bold text-foreground group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors duration-300">
+                          {dadosEmpresa[0]?.empresaNome}
+                        </CardTitle>
+                        <p className="text-sm text-muted-foreground">Empresa Ativa</p>
+                      </div>
+                    </div>
+                    
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className="p-2 h-8 w-8 hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-colors duration-200"
+                      onClick={() => toggleEmpresa(empresaId)}
+                    >
+                      {isExpanded ? (
+                        <ChevronDown className="h-4 w-4 text-blue-600" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 text-muted-foreground group-hover:text-blue-600" />
+                      )}
+                    </Button>
                   </div>
-                  <span className="text-foreground">
-                    {dadosEmpresa[0]?.empresaNome}
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="ml-2 p-1 h-8 w-8"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      toggleEmpresa(empresaId);
-                    }}
-                  >
-                    {isExpanded ? (
-                      <ChevronDown className="h-4 w-4" />
-                    ) : (
-                      <ChevronRight className="h-4 w-4" />
-                    )}
-                  </Button>
-                </CardTitle>
-                <div className="flex gap-2">
-                  <Badge variant="secondary" className="bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200">
-                    {mesesComDados} meses ativos
-                  </Badge>
-                  <Badge variant={margemMedia >= 0 ? "default" : "destructive"} className="font-semibold">
-                    {margemMedia >= 0 ? '+' : ''}{margemMedia.toFixed(1)}% margem
-                  </Badge>
-                </div>
-              </div>
-            </CardHeader>
-            {isExpanded && (
-              <CardContent className="pt-0">
-                <div className="overflow-x-auto rounded-lg border border-border/50">
-                  <Table className="table-fixed">
-                    <TableHeader>
-                      <TableRow className="bg-muted/30 hover:bg-muted/30">
-                        <TableHead className="w-20 px-4 py-3 font-semibold text-foreground">Mês</TableHead>
-                        <TableHead className="text-right w-28 px-4 py-3 font-semibold text-foreground">Faturamento</TableHead>
-                        <TableHead className="text-right w-24 px-4 py-3 font-semibold text-foreground">Despesas</TableHead>
-                        <TableHead className="text-right w-24 px-4 py-3 font-semibold text-foreground">Diferença</TableHead>
-                        <TableHead className="text-right w-20 px-4 py-3 font-semibold text-foreground">% Margem</TableHead>
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-{(() => {
-                        // Agrupar dados por ano para criar subtotais
-                        const dadosPorAno = dadosEmpresa.reduce((acc, dado) => {
-                          if (!acc[dado.ano]) {
-                            acc[dado.ano] = [];
-                          }
-                          acc[dado.ano].push(dado);
-                          return acc;
-                        }, {} as Record<number, typeof dadosEmpresa>);
 
-                        const anos = Object.keys(dadosPorAno).map(Number).sort();
-                        const elementos: JSX.Element[] = [];
-
-                        anos.forEach((ano, anoIndex) => {
-                          const dadosDoAno = dadosPorAno[ano];
-                          
-                          // Adicionar dados mensais do ano
-                          dadosDoAno.forEach((dado, index) => {
-                            const hoje = new Date();
-                            const mesAtual = hoje.getMonth() + 1; // 1-12
-                            const anoAtual = hoje.getFullYear();
-                            const isAtual = dado.mes === mesAtual && dado.ano === anoAtual;
-                            
-                            elementos.push(
-                              <TableRow 
-                                key={`${dado.empresaId}-${dado.mes}-${dado.ano}`}
-                                className={`transition-colors ${
-                                  dado.isRealizado 
-                                    ? 'bg-green-50/80 dark:bg-green-900/20 hover:bg-green-100/60 dark:hover:bg-green-800/30' 
-                                    : isAtual
-                                    ? 'bg-yellow-50/80 dark:bg-yellow-900/20 hover:bg-yellow-100/60 dark:hover:bg-yellow-800/30'
-                                    : `${index % 2 === 0 ? 'bg-background' : 'bg-muted/20'} hover:bg-muted/50`
-                                }`}
+                  {/* Métricas Principais */}
+                  <div className="grid grid-cols-4 gap-2 mb-4">
+                    <div className="text-center p-2 rounded-lg bg-green-50 dark:bg-green-900/20 border border-green-200 dark:border-green-800 relative group hover:shadow-md transition-all duration-200">
+                      <div className="absolute top-1 right-1 opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={onAbrirFaturamento}
+                                className="h-5 w-5 p-0 bg-green-100 hover:bg-green-200 dark:bg-green-900/30 dark:hover:bg-green-900/50 transition-all duration-200"
                               >
-                                <TableCell className="font-medium px-4 py-3">
-                                  <div className="flex items-center gap-2">
-                                    <div className={`w-2 h-2 rounded-full ${
-                                      dado.isRealizado ? 'bg-green-500' : isAtual ? 'bg-yellow-500' : 'bg-blue-500'
-                                    }`}></div>
-                                    <span className="text-sm font-semibold">{dado.nomeMes}</span>
-                                    <div className="flex gap-1">
-                                      {isAtual && (
-                                        <Badge variant="secondary" className="text-xs bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200">
-                                          Atual
-                                        </Badge>
-                                      )}
-                                      <Badge 
-                                        variant={dado.isRealizado ? "default" : "outline"} 
-                                        className={`text-xs ${
-                                          dado.isRealizado 
-                                            ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' 
-                                            : 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200'
-                                        }`}
-                                      >
-                                        {dado.isRealizado ? 'Real' : 'Previsto'}
-                                      </Badge>
-                                    </div>
-                                  </div>
-                                </TableCell>
-                                <TableCell className="text-right px-4 py-3">
-                                  <span className={`font-semibold text-sm ${dado.faturamento > 0 ? 'text-blue-600 dark:text-blue-400' : 'text-muted-foreground'}`}>
-                                    {dado.faturamento > 0 ? formatCurrency(dado.faturamento) : '-'}
-                                  </span>
-                                </TableCell>
-                                <TableCell className="text-right px-4 py-3">
-                                  <span className={`font-semibold text-sm ${dado.despesas > 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'}`}>
-                                    {dado.despesas > 0 ? formatCurrency(dado.despesas) : '-'}
-                                  </span>
-                                </TableCell>
-                                <TableCell className="text-right px-4 py-3">
-                                  <span className={`font-semibold text-sm ${dado.diferenca >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-                                    {dado.diferenca !== 0 ? formatCurrency(dado.diferenca) : '-'}
-                                  </span>
-                                </TableCell>
-                                <TableCell className="text-right px-4 py-3">
-                                  <span className={`font-semibold text-sm flex items-center justify-end gap-1 ${dado.percentualMargem >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
-                                    {dado.percentualMargem !== 0 ? (
-                                      <>
-                                        {dado.percentualMargem >= 0 ? (
-                                          <TrendingUp className="h-4 w-4" />
-                                        ) : (
-                                          <TrendingDown className="h-4 w-4" />
-                                        )}
-                                        {dado.percentualMargem.toFixed(1)}%
-                                      </>
-                                    ) : '-'}
-                                  </span>
-                                </TableCell>
-                              </TableRow>
-                            );
-                          });
+                                <BarChart3 className="h-3 w-3 text-green-600" />
+                              </Button>
+                            </TooltipTrigger>
+                            <TooltipContent>
+                              <p>Ver Timeline de Faturamento</p>
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      </div>
+                      <div className="flex items-center justify-center mb-1">
+                        <DollarSign className="h-3 w-3 text-green-600" />
+                      </div>
+                      <p className="text-sm font-bold text-green-600 leading-tight break-words">
+                        {formatCurrency(totalFaturamento)}
+                      </p>
+                      <p className="text-[10px] text-green-700 dark:text-green-300 mt-1">Faturamento</p>
+                    </div>
+                    
+                    <div className="text-center p-2 rounded-lg bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 hover:shadow-md transition-all duration-200">
+                      <div className="flex items-center justify-center mb-1">
+                        <TrendingUp className="h-3 w-3 text-blue-600" />
+                      </div>
+                      <p className={`text-sm font-bold leading-tight ${margemMedia >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
+                        {margemMedia >= 0 ? '+' : ''}{margemMedia.toFixed(1)}%
+                      </p>
+                      <p className="text-[10px] text-blue-700 dark:text-blue-300 mt-1">Margem</p>
+                    </div>
 
-                          // Calcular subtotal do ano
-                          const subtotalFaturamento = dadosDoAno.reduce((sum, d) => sum + d.faturamento, 0);
-                          const subtotalDespesas = dadosDoAno.reduce((sum, d) => sum + d.despesas, 0);
-                          const subtotalDiferenca = subtotalFaturamento - subtotalDespesas;
-                          const margemMediaAno = subtotalFaturamento > 0 ? (subtotalDiferenca / subtotalFaturamento) * 100 : 0;
+                    <div className="text-center p-2 rounded-lg bg-purple-50 dark:bg-purple-900/20 border border-purple-200 dark:border-purple-800 hover:shadow-md transition-all duration-200">
+                      <div className="flex items-center justify-center mb-1">
+                        <DollarSign className="h-3 w-3 text-purple-600" />
+                      </div>
+                      <p className={`text-sm font-bold leading-tight break-words ${margemMedia >= 0 ? 'text-purple-600' : 'text-red-600'}`}>
+                        {formatCurrency(Math.abs(totalDiferenca))}
+                      </p>
+                      <p className="text-[10px] text-purple-700 dark:text-purple-300 mt-1">Valor Margem</p>
+                    </div>
 
-                          // Adicionar linha de subtotal do ano
-                          elementos.push(
-                            <TableRow 
-                              key={`subtotal-${ano}`}
-                              className="bg-orange-100 dark:bg-orange-900/30 border-t-2 border-orange-300 dark:border-orange-700"
-                            >
-                              <TableCell className="font-bold px-4 py-3 text-orange-800 dark:text-orange-200">
-                                <div className="flex items-center gap-2">
-                                  <BarChart3 className="h-4 w-4" />
-                                  <span>Subtotal {ano}</span>
-                                </div>
-                              </TableCell>
-                              <TableCell className="text-right px-4 py-3 font-bold text-orange-800 dark:text-orange-200">
-                                {formatCurrency(subtotalFaturamento)}
-                              </TableCell>
-                              <TableCell className="text-right px-4 py-3 font-bold text-orange-800 dark:text-orange-200">
-                                {formatCurrency(subtotalDespesas)}
-                              </TableCell>
-                              <TableCell className={`text-right px-4 py-3 font-bold ${
-                                subtotalDiferenca >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
-                              }`}>
-                                {subtotalDiferenca >= 0 ? '+' : ''}{formatCurrency(subtotalDiferenca)}
-                              </TableCell>
-                              <TableCell className={`text-right px-4 py-3 font-bold ${
-                                margemMediaAno >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
-                              }`}>
-                                {margemMediaAno >= 0 ? '+' : ''}{margemMediaAno.toFixed(1)}%
-                              </TableCell>
-                            </TableRow>
-                          );
-                        });
+                    <div className="text-center p-2 rounded-lg bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 hover:shadow-md transition-all duration-200">
+                      <div className="flex items-center justify-center mb-1">
+                        <Users className="h-3 w-3 text-orange-600" />
+                      </div>
+                      <p className="text-sm font-bold text-orange-600 leading-tight break-words">
+                        {faturamentoPorFTEMes > 0 ? formatCurrency(faturamentoPorFTEMes) : 'N/A'}
+                      </p>
+                      <p className="text-[10px] text-orange-700 dark:text-orange-300 mt-1">FTE/mês</p>
+                    </div>
+                  </div>
 
-                        // Calcular total geral da empresa
-                        const totalGeralFaturamento = dadosEmpresa.reduce((sum, d) => sum + d.faturamento, 0);
-                        const totalGeralDespesas = dadosEmpresa.reduce((sum, d) => sum + d.despesas, 0);
-                        const totalGeralDiferenca = totalGeralFaturamento - totalGeralDespesas;
-                        const margemMediaGeral = totalGeralFaturamento > 0 ? (totalGeralDiferenca / totalGeralFaturamento) * 100 : 0;
+                  {/* Badges de Status */}
+                  <div className="flex justify-center gap-2 mb-4">
+                    <Badge variant="secondary" className="bg-emerald-100 text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200 border-emerald-200 dark:border-emerald-700">
+                      <Activity className="h-3 w-3 mr-1" />
+                      {mesesComDados} meses ativos
+                    </Badge>
+                  </div>
 
-                        // Adicionar linha de total geral
-                        elementos.push(
-                          <TableRow 
-                            key="total-geral"
-                            className="bg-gradient-to-r from-orange-200 to-orange-100 dark:from-orange-800/50 dark:to-orange-900/40 border-t-4 border-orange-400 dark:border-orange-600"
-                          >
-                            <TableCell className="font-bold px-4 py-4 text-orange-900 dark:text-orange-100 text-lg">
-                              <div className="flex items-center gap-2">
-                                <Award className="h-5 w-5" />
-                                <span>Total Geral</span>
-                              </div>
-                            </TableCell>
-                            <TableCell className="text-right px-4 py-4 font-bold text-lg text-orange-900 dark:text-orange-100">
-                              {formatCurrency(totalGeralFaturamento)}
-                            </TableCell>
-                            <TableCell className="text-right px-4 py-4 font-bold text-lg text-orange-900 dark:text-orange-100">
-                              {formatCurrency(totalGeralDespesas)}
-                            </TableCell>
-                            <TableCell className={`text-right px-4 py-4 font-bold text-lg ${
-                              totalGeralDiferenca >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
-                            }`}>
-                              {totalGeralDiferenca >= 0 ? '+' : ''}{formatCurrency(totalGeralDiferenca)}
-                            </TableCell>
-                            <TableCell className={`text-right px-4 py-4 font-bold text-lg ${
-                              margemMediaGeral >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
-                            }`}>
-                              {margemMediaGeral >= 0 ? '+' : ''}{margemMediaGeral.toFixed(1)}%
-                            </TableCell>
-                          </TableRow>
-                        );
-
-                        return elementos;
-                      })()}
-                    </TableBody>
-                  </Table>
-                </div>
-              </CardContent>
-            )}
-        </Card>
-        );
-      })}
+                  {/* Botões de Ação */}
+                  <div className="flex gap-2">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => abrirDetalhesEmpresa(empresaId)}
+                      className="flex-1 gap-2 bg-blue-50 hover:bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-900/20 dark:hover:bg-blue-900/30 dark:text-blue-300 dark:border-blue-700 transition-all duration-200"
+                    >
+                      <Maximize2 className="h-4 w-4" />
+                      Ver Detalhes
+                    </Button>
+                  </div>
+                </CardHeader>
+              </Card>
+            );
+          })}
+        </div>
+      </div>
 
       {empresas.length === 0 && (
         <Card className="shadow-professional border-0 bg-gradient-to-br from-muted/30 to-muted/10">
@@ -1057,6 +1008,334 @@ export const GlobalTab: React.FC<GlobalTabProps> = ({ empresas }) => {
           </CardContent>
         </Card>
       )}
+
+      {/* Modal de Detalhes da Empresa */}
+      <Dialog open={modalDetalhesEmpresaAberto} onOpenChange={setModalDetalhesEmpresaAberto}>
+        <DialogContent className="max-w-7xl max-h-[90vh] overflow-hidden">
+          <DialogHeader className="pb-4">
+            <DialogTitle className="flex items-center gap-3 text-2xl">
+              <div className="p-2 rounded-lg bg-gradient-to-br from-blue-500 to-purple-600">
+                <Building2 className="h-6 w-6 text-white" />
+              </div>
+              <div>
+                <span className="text-foreground">
+                  {empresaSelecionada && dadosPorEmpresa[empresaSelecionada]?.[0]?.empresaNome}
+                </span>
+                <p className="text-sm text-muted-foreground font-normal mt-1">
+                  Análise Financeira Detalhada
+                </p>
+              </div>
+            </DialogTitle>
+          </DialogHeader>
+          
+          {empresaSelecionada && dadosPorEmpresa[empresaSelecionada] && (
+            <div className="overflow-y-auto max-h-[calc(90vh-120px)]">
+              <div className="space-y-6">
+                {/* Resumo Executivo */}
+                <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+                  {(() => {
+                    const dadosEmpresa = dadosPorEmpresa[empresaSelecionada];
+                    const totalFaturamento = dadosEmpresa.reduce((sum, d) => sum + d.faturamento, 0);
+                    const totalDespesas = dadosEmpresa.reduce((sum, d) => sum + d.despesas, 0);
+                    const totalDiferenca = totalFaturamento - totalDespesas;
+                    const margemMedia = totalFaturamento > 0 ? (totalDiferenca / totalFaturamento) * 100 : 0;
+                    const mesesComDados = dadosEmpresa.filter(d => d.faturamento > 0 || d.despesas > 0).length;
+                    
+                    return (
+                      <>
+                        <Card className="bg-gradient-to-br from-green-50 to-emerald-50 dark:from-green-900/20 dark:to-emerald-900/20 border-green-200 dark:border-green-800 group hover:shadow-lg transition-all duration-300">
+                          <CardContent className="p-4 text-center relative">
+                            <div className="absolute top-2 right-2">
+                              <TooltipProvider>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={onAbrirFaturamento}
+                                      className="h-8 w-8 p-0 bg-green-100 hover:bg-green-200 dark:bg-green-900/30 dark:hover:bg-green-900/50 transition-all duration-200"
+                                    >
+                                      <BarChart3 className="h-4 w-4 text-green-600" />
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    <p>Ver Timeline de Faturamento</p>
+                                  </TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
+                            </div>
+                            <DollarSign className="h-8 w-8 text-green-600 mx-auto mb-2" />
+                            <p className="text-2xl font-bold text-green-600 mb-1">
+                              {formatCurrency(totalFaturamento)}
+                            </p>
+                            <p className="text-sm text-green-700 dark:text-green-300">Faturamento Total</p>
+                          </CardContent>
+                        </Card>
+                        
+                        <Card className="bg-gradient-to-br from-red-50 to-rose-50 dark:from-red-900/20 dark:to-rose-900/20 border-red-200 dark:border-red-800 group hover:shadow-lg transition-all duration-300">
+                          <CardContent className="p-4 text-center relative">
+                            <div className="absolute top-2 right-2">
+                              <TooltipProvider>
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={onAbrirTimeline}
+                                      className="h-8 w-8 p-0 bg-red-100 hover:bg-red-200 dark:bg-red-900/30 dark:hover:bg-red-900/50 transition-all duration-200"
+                                    >
+                                      <BarChart3 className="h-4 w-4 text-red-600" />
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent>
+                                    <p>Ver Timeline de Despesas</p>
+                                  </TooltipContent>
+                                </Tooltip>
+                              </TooltipProvider>
+                            </div>
+                            <TrendingDown className="h-8 w-8 text-red-600 mx-auto mb-2" />
+                            <p className="text-2xl font-bold text-red-600 mb-1">
+                              {formatCurrency(totalDespesas)}
+                            </p>
+                            <p className="text-sm text-red-700 dark:text-red-300">Despesas Totais</p>
+                          </CardContent>
+                        </Card>
+                        
+                        <Card className={`${totalDiferenca >= 0 ? 'bg-gradient-to-br from-blue-50 to-indigo-50 dark:from-blue-900/20 dark:to-indigo-900/20 border-blue-200 dark:border-blue-800' : 'bg-gradient-to-br from-red-50 to-rose-50 dark:from-red-900/20 dark:to-rose-900/20 border-red-200 dark:border-red-800'}`}>
+                          <CardContent className="p-4 text-center">
+                            {totalDiferenca >= 0 ? (
+                              <TrendingUp className="h-8 w-8 text-blue-600 mx-auto mb-2" />
+                            ) : (
+                              <TrendingDown className="h-8 w-8 text-red-600 mx-auto mb-2" />
+                            )}
+                            <p className={`text-2xl font-bold mb-1 ${totalDiferenca >= 0 ? 'text-blue-600' : 'text-red-600'}`}>
+                              {totalDiferenca >= 0 ? '+' : ''}{formatCurrency(totalDiferenca)}
+                            </p>
+                            <p className={`text-sm ${totalDiferenca >= 0 ? 'text-blue-700 dark:text-blue-300' : 'text-red-700 dark:text-red-300'}`}>
+                              {totalDiferenca >= 0 ? 'Lucro' : 'Prejuízo'}
+                            </p>
+                          </CardContent>
+                        </Card>
+                        
+                        <Card className="bg-gradient-to-br from-purple-50 to-violet-50 dark:from-purple-900/20 dark:to-violet-900/20 border-purple-200 dark:border-purple-800">
+                          <CardContent className="p-4 text-center">
+                            <BarChart3 className="h-8 w-8 text-purple-600 mx-auto mb-2" />
+                            <p className="text-2xl font-bold text-purple-600 mb-1">
+                              {mesesComDados}
+                            </p>
+                            <p className="text-sm text-purple-700 dark:text-purple-300">Meses Ativos</p>
+                          </CardContent>
+                        </Card>
+                      </>
+                    );
+                  })()}
+                </div>
+
+                {/* Tabela Detalhada */}
+                <Card className="border-0 shadow-lg">
+                  <CardHeader className="bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-900/20 dark:to-purple-900/20">
+                    <CardTitle className="flex items-center gap-2 text-lg">
+                      <BarChart3 className="h-5 w-5 text-blue-600" />
+                      Timeline Financeira Detalhada
+                    </CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                      Dados mensais com análises avançadas e métricas de performance
+                    </p>
+                  </CardHeader>
+                  <CardContent className="p-0">
+                    <div className="overflow-x-auto">
+                      <Table className="table-fixed">
+                        <TableHeader>
+                          <TableRow className="bg-gradient-to-r from-gray-50 to-gray-100 dark:from-gray-800 dark:to-gray-900">
+                            <TableHead className="w-28 px-4 py-3 font-bold text-foreground text-sm">Período</TableHead>
+                            <TableHead className="text-right w-32 px-4 py-3 font-bold text-foreground text-sm">Faturamento</TableHead>
+                            <TableHead className="text-right w-32 px-4 py-3 font-bold text-foreground text-sm">Despesas</TableHead>
+                            <TableHead className="text-right w-32 px-4 py-3 font-bold text-foreground text-sm">Diferença</TableHead>
+                            <TableHead className="text-right w-24 px-4 py-3 font-bold text-foreground text-sm">% Margem</TableHead>
+                            <TableHead className="text-right w-28 px-4 py-3 font-bold text-foreground text-sm">Crescimento</TableHead>
+                            <TableHead className="text-center w-24 px-4 py-3 font-bold text-foreground text-sm">Status</TableHead>
+                            <TableHead className="text-center w-32 px-4 py-3 font-bold text-foreground text-sm">Tendência</TableHead>
+                          </TableRow>
+                        </TableHeader>
+                        <TableBody>
+                          {(() => {
+                            const dadosEmpresa = dadosPorEmpresa[empresaSelecionada];
+                            const dadosPorAno = dadosEmpresa.reduce((acc, dado) => {
+                              if (!acc[dado.ano]) {
+                                acc[dado.ano] = [];
+                              }
+                              acc[dado.ano].push(dado);
+                              return acc;
+                            }, {} as Record<number, typeof dadosEmpresa>);
+
+                            const anos = Object.keys(dadosPorAno).map(Number).sort();
+                            const elementos: JSX.Element[] = [];
+
+                            anos.forEach((ano, anoIndex) => {
+                              const dadosDoAno = dadosPorAno[ano];
+                              
+                              dadosDoAno.forEach((dado, index) => {
+                                const hoje = new Date();
+                                const mesAtual = hoje.getMonth() + 1;
+                                const anoAtual = hoje.getFullYear();
+                                const isAtual = dado.mes === mesAtual && dado.ano === anoAtual;
+                                
+                                // Calcular crescimento em relação ao mês anterior
+                                const mesAnterior = dadosEmpresa.find(d => 
+                                  d.ano === dado.ano && d.mes === dado.mes - 1
+                                ) || dadosEmpresa.find(d => 
+                                  d.ano === dado.ano - 1 && d.mes === 12
+                                );
+                                
+                                const crescimentoFaturamento = mesAnterior && mesAnterior.faturamento > 0 
+                                  ? ((dado.faturamento - mesAnterior.faturamento) / mesAnterior.faturamento) * 100 
+                                  : 0;
+
+                                elementos.push(
+                                  <TableRow 
+                                    key={`${dado.empresaId}-${dado.mes}-${dado.ano}`}
+                                    className={`transition-all duration-200 hover:shadow-sm ${
+                                      dado.isRealizado 
+                                        ? 'bg-gradient-to-r from-green-50/90 to-emerald-50/90 dark:from-green-900/20 dark:to-emerald-900/20 hover:from-green-100/90 hover:to-emerald-100/90 dark:hover:from-green-800/30 dark:hover:to-emerald-800/30 border-l-4 border-green-400 dark:border-green-600' 
+                                        : isAtual
+                                        ? 'bg-gradient-to-r from-yellow-50/90 to-amber-50/90 dark:from-yellow-900/20 dark:to-amber-900/20 hover:from-yellow-100/90 hover:to-amber-100/90 dark:hover:from-yellow-800/30 dark:hover:to-amber-800/30 border-l-4 border-yellow-400 dark:border-yellow-600'
+                                        : `${index % 2 === 0 ? 'bg-gradient-to-r from-white/80 to-gray-50/80 dark:from-gray-800/80 dark:to-gray-900/80' : 'bg-gradient-to-r from-gray-50/80 to-white/80 dark:from-gray-900/80 dark:to-gray-800/80'} hover:from-blue-50/80 hover:to-purple-50/80 dark:hover:from-blue-900/20 dark:hover:to-purple-900/20 border-l-4 border-blue-200 dark:border-blue-800`
+                                    }`}
+                                  >
+                                    <TableCell className="font-medium px-4 py-3">
+                                      <div className="flex items-center gap-2">
+                                        <div className={`w-2 h-2 rounded-full shadow-sm ${
+                                          dado.isRealizado ? 'bg-green-500 shadow-green-200' : isAtual ? 'bg-yellow-500 shadow-yellow-200' : 'bg-blue-500 shadow-blue-200'
+                                        }`}></div>
+                                        <span className="text-sm font-semibold text-foreground">{dado.nomeMes}</span>
+                                      </div>
+                                    </TableCell>
+                                    <TableCell className="text-right px-4 py-3">
+                                      <span className={`font-bold text-sm ${dado.faturamento > 0 ? 'text-blue-600 dark:text-blue-400' : 'text-muted-foreground'}`}>
+                                        {dado.faturamento > 0 ? formatCurrency(dado.faturamento) : '-'}
+                                      </span>
+                                    </TableCell>
+                                    <TableCell className="text-right px-4 py-3">
+                                      <span className={`font-bold text-sm ${dado.despesas > 0 ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground'}`}>
+                                        {dado.despesas > 0 ? formatCurrency(dado.despesas) : '-'}
+                                      </span>
+                                    </TableCell>
+                                    <TableCell className="text-right px-4 py-3">
+                                      <span className={`font-bold text-sm ${dado.diferenca >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                                        {dado.diferenca !== 0 ? formatCurrency(dado.diferenca) : '-'}
+                                      </span>
+                                    </TableCell>
+                                    <TableCell className="text-right px-4 py-3">
+                                      <span className={`font-bold text-sm flex items-center justify-end gap-1 ${dado.percentualMargem >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                                        {dado.percentualMargem !== 0 ? (
+                                          <>
+                                            {dado.percentualMargem >= 0 ? (
+                                              <TrendingUp className="h-3 w-3" />
+                                            ) : (
+                                              <TrendingDown className="h-3 w-3" />
+                                            )}
+                                            {dado.percentualMargem.toFixed(1)}%
+                                          </>
+                                        ) : '-'}
+                                      </span>
+                                    </TableCell>
+                                    <TableCell className="text-right px-4 py-3">
+                                      <span className={`font-bold text-sm ${crescimentoFaturamento >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
+                                        {crescimentoFaturamento !== 0 ? (
+                                          <>
+                                            {crescimentoFaturamento >= 0 ? '+' : ''}{crescimentoFaturamento.toFixed(1)}%
+                                          </>
+                                        ) : '-'}
+                                      </span>
+                                    </TableCell>
+                                    <TableCell className="text-center px-4 py-3">
+                                      <Badge 
+                                        variant={dado.isRealizado ? "default" : "outline"} 
+                                        className={`text-xs ${
+                                          dado.isRealizado 
+                                            ? 'bg-gradient-to-r from-green-100 to-emerald-100 text-green-800 border-green-300 dark:from-green-900 dark:to-emerald-900 dark:text-green-200 dark:border-green-700' 
+                                            : 'bg-gradient-to-r from-blue-100 to-indigo-100 text-blue-800 border-blue-300 dark:from-blue-900 dark:to-indigo-900 dark:text-blue-200 dark:border-blue-700'
+                                        }`}
+                                      >
+                                        {dado.isRealizado ? 'Realizado' : 'Previsto'}
+                                      </Badge>
+                                    </TableCell>
+                                    <TableCell className="text-center px-4 py-3">
+                                      <div className="flex items-center justify-center gap-1">
+                                        {crescimentoFaturamento > 5 ? (
+                                          <TrendingUp className="h-4 w-4 text-green-600" />
+                                        ) : crescimentoFaturamento < -5 ? (
+                                          <TrendingDown className="h-4 w-4 text-red-600" />
+                                        ) : (
+                                          <Activity className="h-4 w-4 text-gray-600" />
+                                        )}
+                                        <span className="text-xs text-muted-foreground">
+                                          {crescimentoFaturamento > 5 ? 'Alta' : crescimentoFaturamento < -5 ? 'Baixa' : 'Estável'}
+                                        </span>
+                                      </div>
+                                    </TableCell>
+                                  </TableRow>
+                                );
+                              });
+
+                              // Adicionar subtotal do ano
+                              const subtotalFaturamento = dadosDoAno.reduce((sum, d) => sum + d.faturamento, 0);
+                              const subtotalDespesas = dadosDoAno.reduce((sum, d) => sum + d.despesas, 0);
+                              const subtotalDiferenca = subtotalFaturamento - subtotalDespesas;
+                              const margemMediaAno = subtotalFaturamento > 0 ? (subtotalDiferenca / subtotalFaturamento) * 100 : 0;
+
+                              elementos.push(
+                                <TableRow 
+                                  key={`subtotal-${ano}`}
+                                  className="bg-gradient-to-r from-orange-100 to-amber-100 dark:from-orange-900/30 dark:to-amber-900/30 border-t-2 border-orange-300 dark:border-orange-700"
+                                >
+                                  <TableCell className="font-bold px-4 py-3 text-orange-800 dark:text-orange-200">
+                                    <div className="flex items-center gap-2">
+                                      <BarChart3 className="h-4 w-4" />
+                                      <span className="text-sm">Subtotal {ano}</span>
+                                    </div>
+                                  </TableCell>
+                                  <TableCell className="text-right px-4 py-3 font-bold text-sm text-orange-800 dark:text-orange-200">
+                                    {formatCurrency(subtotalFaturamento)}
+                                  </TableCell>
+                                  <TableCell className="text-right px-4 py-3 font-bold text-sm text-orange-800 dark:text-orange-200">
+                                    {formatCurrency(subtotalDespesas)}
+                                  </TableCell>
+                                  <TableCell className={`text-right px-4 py-3 font-bold text-sm ${
+                                    subtotalDiferenca >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
+                                  }`}>
+                                    {subtotalDiferenca >= 0 ? '+' : ''}{formatCurrency(subtotalDiferenca)}
+                                  </TableCell>
+                                  <TableCell className={`text-right px-4 py-3 font-bold text-sm ${
+                                    margemMediaAno >= 0 ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
+                                  }`}>
+                                    {margemMediaAno >= 0 ? '+' : ''}{margemMediaAno.toFixed(1)}%
+                                  </TableCell>
+                                  <TableCell className="text-right px-4 py-3 font-bold text-sm text-orange-800 dark:text-orange-200">
+                                    -
+                                  </TableCell>
+                                  <TableCell className="text-center px-4 py-3 font-bold text-sm text-orange-800 dark:text-orange-200">
+                                    -
+                                  </TableCell>
+                                  <TableCell className="text-center px-4 py-3 font-bold text-sm text-orange-800 dark:text-orange-200">
+                                    -
+                                  </TableCell>
+                                </TableRow>
+                              );
+                            });
+
+                            return elementos;
+                          })()}
+                        </TableBody>
+                      </Table>
+                    </div>
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

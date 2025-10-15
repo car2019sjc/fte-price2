@@ -116,7 +116,12 @@ function calcularDetalhamento(
   console.log(`🎁 Benefícios Total: R$ ${beneficios.toFixed(2)}`);
 
   // 4. DESPESAS ADMINISTRATIVAS
-  const despesasAdm = calcularDespesasAdm(planilha, salarioBase, encargos);
+  // Base para despesas adm: salário base + adicionais (sem remuneração estratégica) + encargos
+  const baseParaDespesasAdm = salarioBase + sobreAviso + horasExtras + adicionalNoturno;
+  console.log(`🏢 [DEBUG] Base para Despesas Adm: salarioBase(${salarioBase}) + sobreAviso(${sobreAviso}) + horasExtras(${horasExtras}) + adicionalNoturno(${adicionalNoturno}) = ${baseParaDespesasAdm}`);
+  console.log(`🏢 [DEBUG] Base + Encargos: ${baseParaDespesasAdm} + ${encargos} = ${baseParaDespesasAdm + encargos}`);
+  console.log(`🏢 [DEBUG] Percentual: ${planilha.despesasAdmPercentual}%`);
+  const despesasAdm = calcularDespesasAdm(planilha, baseParaDespesasAdm, encargos);
   console.log(`🏢 Despesas Adm: R$ ${despesasAdm.toFixed(2)}`);
 
   // 5. FORMAÇÃO DE PREÇO (Base de Custos) - alinhado com PlanilhaModal
@@ -219,26 +224,36 @@ function calcularEncargos(planilha: PlanilhaInterna, salarioBase: number): {
   // Prioridade 1: Recalcular dinamicamente usando parâmetros do modal (se existirem)
   if (planilha.encargos) {
     const e: any = planilha.encargos as any;
-    const percentualSesiSesc = e.sesiSescTerceiros ?? 7.0;
-    const seguroAcidente = e.seguroAcidente ?? SEGURO_ACIDENTE_FIXO;
-    const percentualFgts = e.fgtsSalario ?? 8.0;
+    const percentualSesiSesc = e.terceiros || 7.0; // Usar || para incluir 0 como falsy
+    const seguroAcidente = e.seguroAcidente || SEGURO_ACIDENTE_FIXO;
+    const percentualFgts = e.fgts || 8.0; // Usar || para incluir 0 como falsy
 
-    // Partes variáveis por salário
-    const sesiSescTerceiros = salarioBase * (percentualSesiSesc / 100);
-    const fgtsSalario = salarioBase * (percentualFgts / 100);
+    // CRÍTICO: Calcular base completa (salário + adicionais) como no EncargosModal e PlanilhaModal
+    const valorHora = salarioBase / JORNADA_MENSAL;
+    const sobreAviso = planilha.sobreAvisoHoras ? valorHora * FATOR_SOBRE_AVISO * (planilha.sobreAvisoHoras || 0) : 0;
+    const horasExtras = planilha.horasExtrasHoras && planilha.horasExtrasFator ? 
+      valorHora * (1 + (planilha.horasExtrasFator / 100)) * (planilha.horasExtrasHoras || 0) : 0;
+    const adicionalNoturno = planilha.adicionalNoturnoHoras && planilha.adicionalNoturnoDias && planilha.adicionalNoturnoPercentual ?
+      valorHora * (planilha.adicionalNoturnoPercentual / 100) * (planilha.adicionalNoturnoDias * planilha.adicionalNoturnoHoras) : 0;
+    
+    const baseEncargos = salarioBase + sobreAviso + horasExtras + adicionalNoturno;
 
-    // Provisões fixas (mesmas do EncargosModal)
-    const ferias = (salarioBase / 3) / 12;
-    const avisoPrevio = salarioBase / 12;
+    // Partes variáveis sobre a base completa
+    const sesiSescTerceiros = baseEncargos * (percentualSesiSesc / 100);
+    const fgtsSalario = baseEncargos * (percentualFgts / 100);
+
+    // Provisões fixas sobre a base completa (mesmas do EncargosModal)
+    const ferias = (baseEncargos / 3) / 12;
+    const avisoPrevio = baseEncargos / 12;
     const adicionalAvisoPrevio = avisoPrevio / 10;
     const proporcFeriasAviso = avisoPrevio / 12;
-    const decimoTerceiro = salarioBase / 12;
+    const decimoTerceiro = baseEncargos / 12;
     const proporcDecimoAviso = avisoPrevio / 12;
     const fgtsProvisoes = (ferias + avisoPrevio + adicionalAvisoPrevio + proporcFeriasAviso + decimoTerceiro) * 0.08;
     const encargosProvisoes = (ferias + avisoPrevio + adicionalAvisoPrevio + decimoTerceiro) * 0.07;
     const duracaoProjetoMeses = 12; // mesma suposição do modal
     const multaFgts = duracaoProjetoMeses > 3 ? (fgtsSalario + fgtsProvisoes) * 0.5 : 0;
-    // Cobertura de férias opcional (salário + 44,89%)/12 quando habilitada (tempo real via localStorage)
+    // Cobertura de férias opcional sobre a base completa
     let considerarFeriasAtivo = !!planilha.considerarFerias;
     try {
       if (typeof window !== 'undefined' && window.localStorage) {
@@ -246,14 +261,14 @@ function calcularEncargos(planilha: PlanilhaInterna, salarioBase: number): {
         if (temp !== null) considerarFeriasAtivo = (temp === 'true');
       }
     } catch {}
-    const coberturaFerias = considerarFeriasAtivo ? ((salarioBase + (salarioBase * 0.4489)) / 12) : 0;
-    const inssPatronal = salarioBase * INSS_PATRONAL_PERCENTUAL;
+    const coberturaFerias = considerarFeriasAtivo ? ((baseEncargos + (baseEncargos * 0.4489)) / 12) : 0;
+    const inssPatronal = baseEncargos * INSS_PATRONAL_PERCENTUAL;
 
     const totalEncargos = sesiSescTerceiros + seguroAcidente + fgtsSalario + ferias + 
       avisoPrevio + adicionalAvisoPrevio + proporcFeriasAviso + decimoTerceiro + proporcDecimoAviso + 
       fgtsProvisoes + encargosProvisoes + multaFgts + coberturaFerias + inssPatronal;
 
-    console.log('💼 Recalculando encargos dinamicamente (parâmetros do modal + salário atual)');
+    console.log('💼 Recalculando encargos dinamicamente (parâmetros do modal + base completa)');
     return { encargos: totalEncargos };
   }
 
@@ -485,15 +500,16 @@ function calcularBeneficios(planilha: PlanilhaInterna, variaveisGlobais: Variave
   };
 }
 
-function calcularDespesasAdm(planilha: PlanilhaInterna, salarioBase: number, encargos: number): number {
+function calcularDespesasAdm(planilha: PlanilhaInterna, baseParaDespesas: number, encargos: number): number {
   // Prioridade: Valor absoluto
   if (planilha.despesasAdmValor) {
     return planilha.despesasAdmValor;
   }
 
-  // Percentual sobre (Salário Base + Encargos)
+  // Percentual sobre (Base + Encargos)
+  // Base = Salário Base + Sobre Aviso + Horas Extras + Adicional Noturno
   if (planilha.despesasAdmPercentual) {
-    return (salarioBase + encargos) * (planilha.despesasAdmPercentual / 100);
+    return (baseParaDespesas + encargos) * (planilha.despesasAdmPercentual / 100);
   }
 
   return 0;
@@ -587,9 +603,10 @@ function calcularDissidio(planilha: PlanilhaInterna, variaveisGlobais: Variaveis
   const duracao = planilha.projetoDuracaoMeses || 12;
   const inicio = planilha.projetoInicioMes || 1; // 1-12
 
-  // Regra: só aplica se cruzar janeiro seguinte
-  if ((duracao + inicio) <= 13) {
-    console.log('🧮 [DISSÍDIO DEBUG] Não cruza janeiro seguinte. Resultado = 0', { duracao, inicio });
+  // Regra: só aplica se cruzar janeiro seguinte E não começar em janeiro
+  // Janeiro é o mês base - o valor já foi orçado, não aplica reajuste
+  if ((duracao + inicio) <= 13 || inicio === 1) {
+    console.log('🧮 [DISSÍDIO DEBUG] Não cruza janeiro seguinte ou começa em janeiro (mês base). Resultado = 0', { duracao, inicio });
     return 0;
   }
 
@@ -622,15 +639,15 @@ function aplicarAjustesFinais(planilha: PlanilhaInterna, valorBase: number): {
   valor *= fatorAjuste;
 
   // 3. Desconto percentual
-  const descontoPercentual = planilha.descontoPercentual || 1;
-  const valorComDesconto = valor * descontoPercentual;
-  const desconto = valor - valorComDesconto;
+  const descontoPercentual = planilha.descontoPercentual || 0;
+  const valorDesconto = valor * descontoPercentual;
+  const valorComDesconto = valor - valorDesconto;
 
   return {
     valorFinal: valorComDesconto,
     valorAdicional,
     fatorAjuste,
-    desconto
+    desconto: valorDesconto
   };
 }
 

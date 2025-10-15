@@ -618,24 +618,44 @@ const TimelineExecutivo: React.FC<TimelineExecutivoProps> = ({
       // ✅ CORRIGIDO: Usar mesAbsolutoProjeto já calculado corretamente
       const mesAbsolutoProjetoCompleto = mesAbsolutoProjeto;
       
-      // Definir período realizado fixo: Setembro/2024 até Setembro/2025
-      const mesAbsolutoInicioRealizado = 2024 * 12 + 9; // Setembro/2024 = 24297
-      const mesAbsolutoFimRealizado = 2025 * 12 + 9;    // Setembro/2025 = 24309
+      // ✅ CORRIGIDO: Definir período realizado baseado na DATA ATUAL e INÍCIO DO PROJETO
+      // Início do período realizado = início do projeto
+      const mesAbsolutoInicioRealizado = (anoInicioProjeto * 12) + periodoGeralInicio;
       
-      // Realizado = meses dentro do período fixo Set/2024 até Set/2025
-      const mesEhRealizado = mesAbsolutoProjetoCompleto >= mesAbsolutoInicioRealizado && 
+      // Fim do período realizado = mês ANTERIOR ao atual (último mês fechado)
+      let mesUltimoRealizado = mesAtualSistema - 1;
+      let anoUltimoRealizado = anoAtual;
+      
+      // Se estamos em janeiro, último realizado é dezembro do ano anterior
+      if (mesUltimoRealizado < 1) {
+        mesUltimoRealizado = 12; // Dezembro
+        anoUltimoRealizado = anoAtual - 1;
+      }
+      
+      const mesAbsolutoFimRealizado = (anoUltimoRealizado * 12) + mesUltimoRealizado;
+      
+      // ✅ VALIDAÇÃO: Se o último mês realizado é ANTES do início do projeto, NÃO HÁ REALIZADOS
+      const projetoJaIniciou = mesAbsolutoFimRealizado >= mesAbsolutoInicioRealizado;
+      
+      // Realizado = meses do INÍCIO DO PROJETO até o MÊS ANTERIOR ao atual (último mês fechado)
+      // MAS SOMENTE se o projeto já tiver iniciado (tem meses no passado)
+      const mesEhRealizado = projetoJaIniciou && 
+                            mesAbsolutoProjetoCompleto >= mesAbsolutoInicioRealizado && 
                             mesAbsolutoProjetoCompleto <= mesAbsolutoFimRealizado;
       
       // Verificar se foi editado pelo usuário (para logs)
       const faturamentoEhReal = ehValorReal(faturamentoMes?.observacoes);
       const despesaEhReal = ehValorReal(despesaReg?.observacoes);
       
-      console.log(`📅 TimelineExecutivo LOOP: Mês ${mesCalendario}/${anoAtualProjeto} (mesAbsoluto ${mesAbsolutoProjeto}, índice ${indiceMes + 1}/${duracaoMaxima}) - ${mesEhRealizado ? 'REAL (Set/2024-Set/2025)' : 'PREVISTO (demais meses)'}`);
+      console.log(`📅 TimelineExecutivo LOOP: Mês ${mesCalendario}/${anoAtualProjeto} (mesAbsoluto ${mesAbsolutoProjeto}, índice ${indiceMes + 1}/${duracaoMaxima}) - ${mesEhRealizado ? 'REALIZADO' : 'PROJEÇÃO'}`);
+      console.log(`  ├─ Projeto Já Iniciou? ${projetoJaIniciou} (Fim Realizado ${mesAbsolutoFimRealizado} >= Início ${mesAbsolutoInicioRealizado})`);
+      console.log(`  ├─ Início Projeto: ${periodoGeralInicio}/${anoInicioProjeto} (mesAbs=${mesAbsolutoInicioRealizado})`);
+      console.log(`  ├─ Último Realizado: ${mesUltimoRealizado}/${anoUltimoRealizado} (mesAbs=${mesAbsolutoFimRealizado})`);
+      console.log(`  ├─ Data Atual Sistema: ${mesAtualSistema}/${anoAtual}`);
       console.log(`  ├─ Período Realizado: ${mesAbsolutoInicioRealizado} <= ${mesAbsolutoProjetoCompleto} <= ${mesAbsolutoFimRealizado} = ${mesEhRealizado}`);
-      console.log(`  ├─ Valores esperados: Início=${mesAbsolutoInicioRealizado} (Set/2024), Fim=${mesAbsolutoFimRealizado} (Set/2025)`);
       console.log(`  ├─ Faturamento: ${faturamentoMes ? `ENCONTRADO mesAbs=${faturamentoMes.mesAbsoluto} valor=R$ ${fatMes.toFixed(2)}` : 'NÃO ENCONTRADO'} [${faturamentoEhReal ? 'Editado' : 'Auto'}]`);
       console.log(`  ├─ Despesa: ${despesaReg ? `ENCONTRADO mesAbs=${despesaReg.mesAbsoluto} valor=R$ ${(despesaReg.valor || 0).toFixed(2)}` : 'NÃO ENCONTRADO'} [${despesaEhReal ? 'Editado' : 'Auto'}]`);
-      console.log(`  └─ Adicionando a: ${mesEhRealizado ? 'REAL' : 'PREVISTO'}`);
+      console.log(`  └─ Adicionando a: ${mesEhRealizado ? 'REALIZADO' : 'PROJEÇÃO'}`);
       
       if (mesEhRealizado) {
         // ✅ REALIZADO: Somar APENAS valores da Timeline (não usar valores calculados)
@@ -645,7 +665,7 @@ const TimelineExecutivo: React.FC<TimelineExecutivoProps> = ({
         const valorDespesaMes = despesaReg?.valor || 0;
         despReal += valorDespesaMes;
         
-        console.log(`  ├─ ✅ REALIZADO somando:`);
+        console.log(`  ├─ ✅ REALIZADO somando (Início: ${periodoGeralInicio}/${anoInicioProjeto} até ${mesUltimoRealizado}/${anoUltimoRealizado}):`);
         console.log(`     • Faturamento: R$ ${fatMes.toFixed(2)} (total acumulado: R$ ${fatReal.toFixed(2)})`);
         console.log(`     • Despesa: R$ ${valorDespesaMes.toFixed(2)} (total acumulado: R$ ${despReal.toFixed(2)})`);
         console.log(`     • DespesaReg info: mesAbsoluto=${despesaReg?.mesAbsoluto}, mes=${despesaReg?.mes}, nome="${despesaReg?.nome}"`);
@@ -1711,9 +1731,47 @@ const TimelineExecutivo: React.FC<TimelineExecutivoProps> = ({
                       <div className="font-semibold">Período Realizado</div>
                       <div className="text-xs font-normal text-muted-foreground">
                         {(() => {
-                          // ✅ CORRIGIDO: Período realizado fixo - Setembro/2024 até Setembro/2025
+                          // ✅ CORRIGIDO: Período realizado dinâmico baseado no projeto e data atual
                           const meses = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-                          return `${meses[8]} 2024 a ${meses[8]} 2025`; // Setembro 2024 a Setembro 2025
+                          
+                          const planilhasAtivas = Object.values(planilhasInternas || {}).filter(p => 
+                            p.projetoDuracaoMeses && p.projetoDuracaoMeses > 0 && 
+                            p.projetoInicioMes && p.projetoInicioMes > 0
+                          );
+                          
+                          if (planilhasAtivas.length === 0) {
+                            return 'Nenhum projeto configurado';
+                          }
+                          
+                          const planilha = planilhasAtivas[0];
+                          const mesInicio = planilha.projetoInicioMes!;
+                          const anoInicio = planilha.projetoInicioAno || new Date().getFullYear();
+                          
+                          // Último mês realizado = mês ANTERIOR ao atual (último mês fechado)
+                          const hoje = new Date();
+                          const mesAtual = hoje.getMonth() + 1; // 1-12 (mês atual)
+                          const anoAtual = hoje.getFullYear();
+                          
+                          // Calcular mês anterior (último fechado)
+                          let mesUltimo = mesAtual - 1;
+                          let anoUltimo = anoAtual;
+                          
+                          // Se janeiro, voltar para dezembro do ano anterior
+                          if (mesUltimo < 1) {
+                            mesUltimo = 12; // Dezembro
+                            anoUltimo--;
+                          }
+                          
+                          // ✅ CORRIGIDO: Verificar se HÁ MESES REALIZADOS (passado)
+                          // Projeto iniciou E já passou do mês de início
+                          const projetoJaIniciou = (anoUltimo > anoInicio) || 
+                            (anoUltimo === anoInicio && mesUltimo >= mesInicio);
+                          
+                          if (!projetoJaIniciou) {
+                            return 'Projeto não iniciado';
+                          }
+                          
+                          return `${meses[mesInicio - 1]} ${anoInicio} a ${meses[mesUltimo]} ${anoUltimo}`;
                         })()}
                       </div>
                     </div>
@@ -1792,9 +1850,34 @@ const TimelineExecutivo: React.FC<TimelineExecutivoProps> = ({
                       <div className="font-semibold">Período Projetado</div>
                       <div className="text-xs font-normal text-muted-foreground">
                         {(() => {
-                          // ✅ CORRIGIDO: Período de projeção fixo - Outubro/2025 até Agosto/2027
+                          // ✅ CORRIGIDO: Período projetado dinâmico baseado no projeto e data atual
                           const meses = ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'];
-                          return `${meses[9]} 2025 a ${meses[7]} 2027`; // Outubro 2025 a Agosto 2027
+                          
+                          const planilhasAtivas = Object.values(planilhasInternas || {}).filter(p => 
+                            p.projetoDuracaoMeses && p.projetoDuracaoMeses > 0 && 
+                            p.projetoInicioMes && p.projetoInicioMes > 0
+                          );
+                          
+                          if (planilhasAtivas.length === 0) {
+                            return 'Nenhum projeto configurado';
+                          }
+                          
+                          const planilha = planilhasAtivas[0];
+                          const mesInicio = planilha.projetoInicioMes!;
+                          const anoInicio = planilha.projetoInicioAno || new Date().getFullYear();
+                          const duracaoMeses = planilha.projetoDuracaoMeses!;
+                          
+                          // Projeção começa no mês ATUAL
+                          const hoje = new Date();
+                          const mesProjecaoInicio = hoje.getMonth() + 1; // 1-12
+                          const anoProjecaoInicio = hoje.getFullYear();
+                          
+                          // Calcular fim do projeto
+                          const mesAbsolutoFim = mesInicio + duracaoMeses - 1;
+                          const mesFim = ((mesAbsolutoFim - 1) % 12) + 1;
+                          const anoFim = anoInicio + Math.floor((mesAbsolutoFim - 1) / 12);
+                          
+                          return `${meses[mesProjecaoInicio - 1]} ${anoProjecaoInicio} a ${meses[mesFim - 1]} ${anoFim}`;
                         })()}
                       </div>
                     </div>
